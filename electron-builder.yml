@@ -24,4 +24,11 @@ nsis:
   createDesktopShortcut: false
   include: build/installer.nsh
   deleteAppDataOnUninstall: false
-publish: null
+# Installed apps read latest.yml from the newest GitHub Release of this public repository.
+# Publishing itself is done by scripts/publish-release.cjs in the release workflow;
+# electron-builder always runs with --publish never.
+publish:
+  provider: github
+  owner: LysBringer
+  repo: Solsiden
+  releaseType: release

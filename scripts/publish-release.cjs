@@ -1,26 +1,43 @@
 // Run only in the release workflow. Uses its short-lived repository token.
+// Publishes the versioned NSIS installer, its blockmap and latest.yml (read by the
+// in-app updater) as one release: uploaded to a draft, verified, then made public.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
+const { checkRelease } = require('./check-release.cjs');
 
 function gh(...args) {
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 const api = route => JSON.parse(gh('api', route));
-const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const version = require('../package.json').version;
-const tag = `v${version}`;
+const hash = (file, algorithm, encoding) => crypto.createHash(algorithm).update(fs.readFileSync(file)).digest(encoding);
 const repo = process.env.GH_REPO;
 if (process.env.GITHUB_ACTIONS !== 'true' || repo !== 'LysBringer/Solsiden') {
   throw new Error('Publishing is only supported in the Solsiden release workflow.');
 }
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('A stable release version is required.');
-if (process.env.GITHUB_REF !== 'refs/heads/main' && process.env.GITHUB_REF !== `refs/tags/${tag}`) {
-  throw new Error('Run from main, or from a tag matching package.json.');
+const { version, tag, notes } = checkRelease();
+
+// Read the fields electron-updater relies on from the generated latest.yml.
+function readLatest(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const field = name => (text.match(new RegExp(`^${name}:\\s*'?([^'\\r\\n]+)'?\\s*$`, 'm')) || [])[1];
+  return { version: field('version'), path: field('path'), sha512: field('sha512') };
 }
-const notes = `releases/${tag}.md`;
-if (!fs.existsSync(notes)) throw new Error(`Missing release notes: ${notes}`);
+
+const setupName = `Solside-Setup-${version}-x64.exe`;
+const setup = `release/${setupName}`;
+const blockmap = `${setup}.blockmap`;
+const latestYml = 'release/latest.yml';
+for (const file of [setup, blockmap, latestYml]) if (!fs.existsSync(file)) throw new Error(`Missing build output: ${file}`);
+if (fs.statSync(setup).size < 1024 * 1024) throw new Error('Installer is unexpectedly small.');
+const latest = readLatest(latestYml);
+const setupSha512 = hash(setup, 'sha512', 'base64');
+if (latest.version !== version) throw new Error(`latest.yml version ${latest.version} does not match ${version}.`);
+if (latest.path !== setupName) throw new Error(`latest.yml points to ${latest.path}, expected ${setupName}.`);
+if (latest.sha512 !== setupSha512) throw new Error('latest.yml sha512 does not match the installer.');
+
 // Paginate before any mutation; an API error must never look like an empty list.
 const releases = JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`)).flat();
 const compare = (a, b) => {
@@ -33,35 +50,44 @@ if (releases.some(r => !r.draft && /^v\d+\.\d+\.\d+$/.test(r.tag_name) && compar
 }
 const existing = releases.find(r => r.tag_name === tag);
 if (existing && !existing.draft) throw new Error('This version is already published. Choose a new version.');
-const source = `release/Solside-Setup-${version}-x64.exe`;
-if (fs.statSync(source).size < 1024 * 1024) throw new Error('Installer is unexpectedly small.');
-// A fixed asset name provides a stable /releases/latest/download/ URL.
-const installer = 'release/Solside-Setup-x64.exe';
-fs.copyFileSync(source, installer);
-const hash = digest(installer);
-fs.writeFileSync('release/SHA256SUMS.txt', `${hash}  ${path.basename(installer)}\n`);
+
+// A fixed-name copy keeps the stable /releases/latest/download/Solside-Setup-x64.exe link for new users.
+const stable = 'release/Solside-Setup-x64.exe';
+fs.copyFileSync(setup, stable);
+const setupSha256 = hash(setup, 'sha256', 'hex');
+fs.writeFileSync('release/SHA256SUMS.txt', `${setupSha256}  ${setupName}\n${setupSha256}  ${path.basename(stable)}\n`);
+
 if (!existing) {
   gh('release', 'create', tag, '--draft', '--target', process.env.GITHUB_SHA,
     '--title', `Solside ${tag}`, '--notes-file', notes);
 }
-gh('release', 'upload', tag, installer, 'release/SHA256SUMS.txt', '--clobber');
-const verifyDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'solsiden-verify-'));
-gh('release', 'download', tag, '--pattern', 'Solside-Setup-x64.exe', '--dir', verifyDir);
-if (digest(path.join(verifyDir, 'Solside-Setup-x64.exe')) !== hash) throw new Error('Uploaded installer checksum mismatch.');
+gh('release', 'upload', tag, setup, blockmap, latestYml, stable, 'release/SHA256SUMS.txt', '--clobber');
+
+// Verify what was actually uploaded before making the release visible to installed apps.
+const verifyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'solsiden-verify-'));
+gh('release', 'download', tag, '--pattern', setupName, '--pattern', 'latest.yml', '--dir', verifyDir);
+if (hash(path.join(verifyDir, setupName), 'sha512', 'base64') !== setupSha512) throw new Error('Uploaded installer checksum mismatch.');
+const uploadedLatest = readLatest(path.join(verifyDir, 'latest.yml'));
+if (uploadedLatest.sha512 !== setupSha512 || uploadedLatest.path !== setupName) throw new Error('Uploaded latest.yml does not match the installer.');
+const draft = api(`repos/${repo}/releases/tags/${tag}`);
+const stableAsset = draft.assets.find(a => a.name === path.basename(stable));
+if (!stableAsset || stableAsset.size !== fs.statSync(setup).size) throw new Error('Uploaded stable installer copy is incomplete.');
+
 gh('release', 'edit', tag, '--draft=false', '--latest', '--notes-file', notes);
-const latest = api(`repos/${repo}/releases/latest`);
-if (latest.tag_name !== tag || !latest.assets.some(a => a.name === 'Solside-Setup-x64.exe' && a.state === 'uploaded')) {
+const published = api(`repos/${repo}/releases/latest`);
+const required = [setupName, `${setupName}.blockmap`, 'latest.yml', path.basename(stable)];
+if (published.tag_name !== tag || !required.every(name => published.assets.some(a => a.name === name && a.state === 'uploaded'))) {
   throw new Error('New release is not available as latest; old assets have been retained.');
 }
-// Keep historical source tags and release notes, but only the latest installer assets.
+// Keep historical tags, notes and small blockmaps (used for differential downloads),
+// but remove older installers and metadata so only the newest release is installable.
 for (const release of releases) {
   if (release.tag_name === tag || release.draft || release.prerelease ||
       !/^v\d+\.\d+\.\d+$/.test(release.tag_name) || compare(release.tag_name.slice(1), version) >= 0) continue;
   for (const asset of release.assets) {
-    if (/^Solside-Setup-.*\.exe(?:\.blockmap)?$/.test(asset.name) || ['SHA256SUMS.txt', 'latest.yml'].includes(asset.name)) {
+    if (/^Solside-Setup-.*\.exe$/.test(asset.name) || ['SHA256SUMS.txt', 'latest.yml'].includes(asset.name)) {
       gh('release', 'delete-asset', release.tag_name, asset.name, '--yes');
     }
   }
 }
 console.log(`Published ${tag}: https://github.com/${repo}/releases/latest`);
-

@@ -86,6 +86,28 @@ button.deepl-row-trigger { display: none; grid-column: 1 / -1; }
 
 .settings-section-title { padding: 0; }
 
+.update-banner {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid #a9cfc0;
+  border-radius: 6px;
+  background: #e6f3ee;
+  color: #24493c;
+}
+.update-banner span { flex: 1 1 260px; }
+.update-banner progress, .update-settings progress { flex: 1 1 160px; width: 100%; max-width: 320px; }
+.update-banner-error { border-color: #e2b3a6; background: #fbe9e4; color: #6e2c1d; }
+.update-settings p { margin: 4px 0; }
+.update-settings .actions { margin: 6px 0 14px; }
+
+[data-theme="dark"] .update-banner { background: #223d35; color: var(--dark-accent); border-color: #45655a; }
+[data-theme="dark"] .update-banner-error { background: #512d25; color: #ffd5c8; border-color: #79483c; }
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   --dark-background: #141a1c;

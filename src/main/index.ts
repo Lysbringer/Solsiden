@@ -8,6 +8,7 @@ import { ProjectStore } from './project-store';
 import { translateToBokmal } from './translate';
 import { suggestDeepLHeadline, translateWithDeepL } from './deepl';
 import { formattedBokmal } from '../shared/formatted-bokmal';
+import { UpdateController } from './update-controller';
 const appData = app.getPath('appData');
 const testProfile = process.env.BOKMAL_TEST_USER_DATA;
 const articleProfile = testProfile || path.join(appData, app.isPackaged ? 'Solside' : 'Solside Developer Edition');
@@ -22,6 +23,31 @@ if (!testProfile && !app.isPackaged) fs.mkdirSync(articleProfile, { recursive: t
 app.setName('Solside');
 app.setPath('userData', articleProfile);
 let dirty = false;
+// Local diagnostics for update checks. Contains no credentials or article content.
+function updateLog(level: 'info' | 'warn' | 'error', message: string) {
+ try {
+  const dir = path.join(app.getPath('userData'), 'logs');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'updater.log');
+  if (fs.existsSync(file) && fs.statSync(file).size > 1024 * 1024) fs.renameSync(file, `${file}.old`);
+  fs.appendFileSync(file, `${new Date().toISOString()} ${level.toUpperCase()} ${message}\n`);
+ } catch { /* Logging must never break the app. */ }
+}
+function createUpdates(onState: (state: import('../shared/types').UpdateState) => void) {
+ // Packaged builds only; development and test runs never contact the release feed.
+ const enabled = app.isPackaged && !testProfile;
+ // Loaded lazily so development runs do not initialise the updater at all.
+ const updater = enabled ? require('electron-updater').autoUpdater as import('electron-updater').AppUpdater : undefined;
+ if (updater) {
+  updater.autoDownload = false;          // the user chooses when to download
+  updater.autoInstallOnAppQuit = false;  // never install implicitly on exit
+  updater.allowPrerelease = false;
+  updater.allowDowngrade = false;
+  updater.logger = { info: m => updateLog('info', String(m)), warn: m => updateLog('warn', String(m)), error: m => updateLog('error', String(m)), debug: () => {} };
+ }
+ const unused = { on: () => undefined, checkForUpdates: async () => null, downloadUpdate: async () => null, quitAndInstall: () => {} };
+ return new UpdateController({ updater: updater ?? unused, enabled, currentVersion: app.getVersion(), log: updateLog, onState });
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
  const root = app.getPath('userData');
@@ -58,6 +84,10 @@ else app.whenReady().then(async () => {
  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
  win.webContents.on('will-navigate', event => event.preventDefault());
  const trusted = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => { if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) throw new Error('Untrusted sender'); };
+ const updates = createUpdates(state => { if (!win.isDestroyed()) win.webContents.send('update:state', state); });
+ ipcMain.handle('update:get-state', event => { trusted(event); return updates.current; });
+ ipcMain.handle('update:check', event => { trusted(event); return updates.check(); });
+ ipcMain.handle('update:download', event => { trusted(event); return updates.download(); });
  const extractionRunner=new ExtractionRunner(url=>utilityProcess.fork(path.join(__dirname,'extraction/worker.js'),[url],{stdio:'pipe',execArgv:[]}));
  ipcMain.handle('article:extract', async(event,url,requestId='legacy')=>{
   trusted(event);
@@ -270,10 +300,23 @@ else app.whenReady().then(async () => {
  // Ask the renderer for its current session state on every close. A stale
  // asynchronous dirty notification must never authorize closing the window.
  let allowClose = false, closeToken = 0, closeTimer: ReturnType<typeof setTimeout> | undefined;
+ // Set only by an explicit "Restart to update"; cleared if the user keeps editing,
+ // so an ordinary close later never installs implicitly.
+ let installAfterClose = false;
  const finishClose = (isDirty: boolean) => {
-  if (isDirty && dialog.showMessageBoxSync(win, { type: 'warning', message: 'Discard unsaved changes?', detail: 'Return to the workspace to save your project.', buttons: ['Keep editing', 'Discard changes'], defaultId: 0, cancelId: 0 }) === 0) return;
+  if (isDirty && dialog.showMessageBoxSync(win, { type: 'warning', message: installAfterClose ? 'Discard unsaved changes and restart to update?' : 'Discard unsaved changes?', detail: installAfterClose ? 'Choose Keep editing to save your project first. The update stays ready.' : 'Return to the workspace to save your project.', buttons: ['Keep editing', 'Discard changes'], defaultId: 0, cancelId: 0 }) === 0) { installAfterClose = false; return; }
   allowClose = true; win.close();
  };
+ ipcMain.handle('update:install', event => {
+  trusted(event);
+  if (!updates.isReady || allowClose) return;
+  installAfterClose = true;
+  win.close();
+ });
+ win.on('closed', () => {
+  if (installAfterClose && updates.install()) return;
+  app.quit();
+ });
  ipcMain.on('close:state', (event, token, value) => { trusted(event); if (!closeTimer || token !== closeToken) return; clearTimeout(closeTimer); closeTimer = undefined; finishClose(value !== false); });
  win.on('close', event => {
   if (allowClose) return;
@@ -282,5 +325,7 @@ else app.whenReady().then(async () => {
   win.webContents.send('close:check', ++closeToken);
  });
  await win.loadFile(path.join(__dirname, '../../dist/index.html'));
+ updates.start();
 });
-app.on('window-all-closed', () => app.quit());
+// Quitting is handled by the main window's 'closed' handler so a requested update can install first.
+app.on('window-all-closed', () => {});

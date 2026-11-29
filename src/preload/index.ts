@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { DesktopAPI } from '../shared/types';
+import type { DesktopAPI, UpdateState } from '../shared/types';
 const api: DesktopAPI = {
  isDeveloperEdition: process.argv.includes('--solside-developer-edition'),
  suggestDeepLHeadline: (headline, context) => ipcRenderer.invoke('article:suggest-deepl-headline', { headline, context }),
@@ -21,5 +21,10 @@ const api: DesktopAPI = {
  settings: () => ipcRenderer.invoke('settings:get'),
  configure: (provider, key) => ipcRenderer.invoke('settings:set', provider, key),
  setDirty: dirty => ipcRenderer.send('project:dirty', dirty),
+ updateState: () => ipcRenderer.invoke('update:get-state'),
+ checkForUpdates: () => ipcRenderer.invoke('update:check'),
+ downloadUpdate: () => ipcRenderer.invoke('update:download'),
+ installUpdate: () => ipcRenderer.invoke('update:install'),
+ onUpdateState: listener => { const relay = (_event: unknown, state: UpdateState) => listener(state); ipcRenderer.on('update:state', relay); return () => ipcRenderer.removeListener('update:state', relay); },
 };
 contextBridge.exposeInMainWorld('desktop', api);

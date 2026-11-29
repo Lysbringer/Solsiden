@@ -1,34 +1,58 @@
 name: Release Windows installer
 
+# Publishing is intentional: push a tag vX.Y.Z matching package.json, or run manually from main.
+# Ordinary pushes to main only run CI (ci.yml).
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: windows-release
   cancel-in-progress: false
 
 jobs:
-  release:
+  test:
     if: github.repository == 'LysBringer/Solsiden'
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: npm
+      - name: Check version, tag and release notes
+        run: node scripts/check-release.cjs
       - name: Install locked dependencies
         run: npm ci
-      - name: Build Windows installer
+      - name: Install Chromium for extraction and UI tests
+        run: npx playwright install chromium
+      - name: Type-check, build and test
+        run: npm test
+
+  publish:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build Windows installer and update metadata
         run: npm run package:win
-      - name: Verify, publish, and remove older installers
+      - name: Verify and publish installer, latest.yml and blockmap together
         run: node scripts/publish-release.cjs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-
