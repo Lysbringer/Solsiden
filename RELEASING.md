@@ -1,6 +1,6 @@
 # Releasing Solside
 
-Installed copies of Solside (0.1.2 and later) update themselves from the **GitHub Releases** of the public repository `LysBringer/Solsiden`. There is no server and nothing costs money: public repositories get free GitHub Actions minutes and free release downloads.
+Installed copies of Solside (0.1.2 and later) update themselves from the **GitHub Releases** of the public repository `Lysbringer/Solsiden`. There is no server and nothing costs money: public repositories get free GitHub Actions minutes and free release downloads.
 
 ## How updates reach users
 
@@ -31,7 +31,7 @@ The workflow refuses to publish a version that already exists or is older than a
 
 Never edit or replace a published release's files: installed apps may already have downloaded them. Fix the problem and publish a **higher** version (e.g. `0.1.4` after a broken `0.1.3`). Apps on the broken version update to it as long as the updater still starts.
 
-If a broken release prevents the app from starting or checking, users can recover manually: download `Solside-Setup-x64.exe` from https://github.com/LysBringer/Solsiden/releases/latest and run it. Setup refuses to install over the same or a newer version; in that case uninstall first with **Uninstall app** (keeps articles and API settings), then run the new setup.
+If a broken release prevents the app from starting or checking, users can recover manually: download `Solside-Setup-x64.exe` from https://github.com/Lysbringer/Solsiden/releases/latest and run it. Setup refuses to install over the same or a newer version; in that case uninstall first with **Uninstall app** (keeps articles and API settings), then run the new setup.
 
 ## Known limits and open decisions
 

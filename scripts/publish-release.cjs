@@ -14,7 +14,8 @@ function gh(...args) {
 const api = route => JSON.parse(gh('api', route));
 const hash = (file, algorithm, encoding) => crypto.createHash(algorithm).update(fs.readFileSync(file)).digest(encoding);
 const repo = process.env.GH_REPO;
-if (process.env.GITHUB_ACTIONS !== 'true' || repo !== 'LysBringer/Solsiden') {
+// GitHub repository names are case-insensitive (the owner is now spelled Lysbringer).
+if (process.env.GITHUB_ACTIONS !== 'true' || String(repo).toLowerCase() !== 'lysbringer/solsiden') {
   throw new Error('Publishing is only supported in the Solsiden release workflow.');
 }
 const { version, tag, notes } = checkRelease();

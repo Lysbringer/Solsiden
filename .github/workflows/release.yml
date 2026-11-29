@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   test:
-    if: github.repository == 'LysBringer/Solsiden'
+    # Expression string comparison is case-insensitive.
+    if: github.repository == 'Lysbringer/Solsiden'
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:

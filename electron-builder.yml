@@ -29,6 +29,6 @@ nsis:
 # electron-builder always runs with --publish never.
 publish:
   provider: github
-  owner: LysBringer
+  owner: Lysbringer
   repo: Solsiden
   releaseType: release
