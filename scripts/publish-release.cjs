@@ -70,7 +70,9 @@ gh('release', 'download', tag, '--pattern', setupName, '--pattern', 'latest.yml'
 if (hash(path.join(verifyDir, setupName), 'sha512', 'base64') !== setupSha512) throw new Error('Uploaded installer checksum mismatch.');
 const uploadedLatest = readLatest(path.join(verifyDir, 'latest.yml'));
 if (uploadedLatest.sha512 !== setupSha512 || uploadedLatest.path !== setupName) throw new Error('Uploaded latest.yml does not match the installer.');
-const draft = api(`repos/${repo}/releases/tags/${tag}`);
+// The by-tag endpoint does not return drafts; find the draft in the release list.
+const draft = JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`)).flat().find(r => r.tag_name === tag);
+if (!draft) throw new Error(`Draft release ${tag} not found after upload.`);
 const stableAsset = draft.assets.find(a => a.name === path.basename(stable));
 if (!stableAsset || stableAsset.size !== fs.statSync(setup).size) throw new Error('Uploaded stable installer copy is incomplete.');
 
