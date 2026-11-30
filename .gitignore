@@ -39,3 +39,6 @@ coverage/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Personal Claude Code settings and hooks for this machine
+.claude/

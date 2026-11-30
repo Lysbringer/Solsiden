@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build && tsc -p tsconfig.electron.json",
     "start": "electron .",
     "test": "npm run build && node --test tests/*.cjs",
-    "package:win": "npm run build && electron-builder --win nsis --publish never"
+    "release-notes": "node scripts/release-notes.cjs",
+    "package:win":"npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

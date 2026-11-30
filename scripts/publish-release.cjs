@@ -18,7 +18,14 @@ const repo = process.env.GH_REPO;
 if (process.env.GITHUB_ACTIONS !== 'true' || String(repo).toLowerCase() !== 'lysbringer/solsiden') {
   throw new Error('Publishing is only supported in the Solsiden release workflow.');
 }
-const { version, tag, notes } = checkRelease();
+const { version, tag } = checkRelease();
+// Notes come from every commit since the previous tag (plus optional releases/vX.Y.Z.md intro).
+const { releaseNotes } = require('./release-notes.cjs');
+const notes = 'release/RELEASE_NOTES.md';
+const generated = releaseNotes({ version });
+fs.mkdirSync('release', { recursive: true });
+fs.writeFileSync(notes, generated.text);
+console.log(`Release notes from ${generated.commits} commits since ${generated.previous || 'the beginning'}:\n${generated.text}`);
 
 // Read the fields electron-updater relies on from the generated latest.yml.
 function readLatest(file) {

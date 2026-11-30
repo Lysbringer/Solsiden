@@ -13,15 +13,17 @@ Data in `%APPDATA%\Solside` is never in the install folder, so updates keep arti
 
 ## Publishing the next version
 
-1. Pick the version with semantic versioning: `0.1.3` for fixes, `0.2.0` for new features, `1.0.0`/`2.0.0` for breaking changes.
-2. Set it in `package.json` (`npm version 0.1.3 --no-git-tag-version` updates the lockfile too).
-3. Write `releases/v0.1.3.md`. These notes appear on the GitHub Release.
-4. Check locally: `node scripts/check-release.cjs` and `npm test`.
-5. Commit and push to `main`. CI (`.github/workflows/ci.yml`) builds and tests; this never publishes anything.
+Day-to-day changes follow the workflow in `AGENTS.md`: change, test in the dev app, then an approved commit with a descriptive message, then an approved push. Those commit messages become the release notes.
+
+1. Pick the version with semantic versioning: `0.1.4` for fixes, `0.2.0` for new features, `1.0.0`/`2.0.0` for breaking changes.
+2. Set it in `package.json` with `npm version 0.1.4 --no-git-tag-version` (updates the lockfile too) and commit it as `Release 0.1.4`.
+3. Optional: write a short introduction in `releases/v0.1.4.md`. The list of changes is generated, so don't repeat it there.
+4. Preview the notes with `npm run release-notes`. It lists every commit since the previous tag. Commits starting with `chore:`, `test:`, `docs:`, `ci:` or `build:`, and the `Release X.Y.Z` commit, are left out.
+5. Check locally: `node scripts/check-release.cjs` and `npm test`. Push to `main`; CI builds and tests, and this never publishes anything.
 6. When CI is green, tag and push:
    ```
-   git tag v0.1.3
-   git push origin v0.1.3
+   git tag v0.1.4
+   git push origin v0.1.4
    ```
    The **Release Windows installer** workflow runs the tests again, builds the installer on Windows, verifies `latest.yml` against the installer, uploads everything to a draft release, re-downloads and verifies it, and only then makes the release public and "latest". Running the workflow manually from `main` does the same for the version in `package.json`.
 

@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - name: Check version, tag and release notes
+      - name: Check version and tag
         run: node scripts/check-release.cjs
       - name: Install locked dependencies
         run: npm ci
@@ -44,6 +44,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Full history and tags, so release notes can list every commit since the previous tag.
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
