@@ -102,10 +102,10 @@ export function DeepLPanel({ source, onClose, onAccept, formatted }: {
   <div className="deepl-row-toolbar">
    {status && <p role="status">{status}</p>}
    <div className="deepl-row-actions">
+    <button type="button" className="deepl-action-bar" data-deepl-close="" data-help="deepl-close" onClick={() => void close()}>Lukk DeepL</button>
     <button type="button" className="deepl-action-bar" data-help="deepl-use-translation" disabled={reading || status === LOADING} onClick={readTranslation}>
      {reading ? 'Henter oversettelsen …' : 'Bruk denne oversettelsen'}
     </button>
-    <button type="button" className="deepl-action-bar" data-deepl-close="" data-help="deepl-close" onClick={() => void close()}>Lukk DeepL</button>
    </div>
   </div>
   <div className="deepl-row-surface" ref={surface}/>

@@ -235,8 +235,13 @@ test('Windows Electron translation fills the draft and preserves existing edits'
   assert(deepLScroll.scroll > 0);
   assert.equal(deepLScroll.wheelAllowed, true);
   const closeDeepL = translator.getByRole('button', { name: 'Lukk DeepL' });
+  const useTranslation = translator.getByRole('button', { name: 'Bruk denne oversettelsen' });
   const closeBounds = await closeDeepL.boundingBox();
-  assert(closeBounds.width >= panel.width - 2);
+  const useBounds = await useTranslation.boundingBox();
+  assert.equal(closeBounds.y, useBounds.y);
+  assert.equal(closeBounds.x + closeBounds.width, useBounds.x);
+  assert(closeBounds.width > useBounds.width);
+  assert(closeBounds.width + useBounds.width >= panel.width - 2);
   await closeDeepL.click({ position: { x: 12, y: 12 } });
   await translator.waitFor({ state: 'detached' });
   assert.equal(await app.evaluate(({ webContents }) => webContents.getAllWebContents().some(contents => contents.getURL().startsWith('https://www.deepl.com/'))), false);
@@ -250,7 +255,6 @@ test('Windows Electron translation fills the draft and preserves existing edits'
    clipboard.write = data => { globalThis.copiedBokmal = data; };
    return embedded.executeJavaScript(`document.querySelector('[data-testid="translator-target-input"]').value = 'Revidert norsk tekst.'`);
   });
-  const useTranslation = translator.getByRole('button', { name: 'Bruk denne oversettelsen' });
   await useTranslation.click();
   const translationPreview = page.getByRole('dialog', { name: 'Forhåndsvis oversettelsen fra DeepL' });
   await translationPreview.getByText('Revidert norsk tekst.').waitFor();
