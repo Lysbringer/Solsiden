@@ -22,6 +22,7 @@ Commit messages become the release notes, so write them for the people who use S
 - **Optional body** (after a blank line): why, or details a user would care about.
 - One logical change per commit. Do not mix unrelated changes.
 - Commits that only touch tooling, tests or docs can start with `chore:`, `test:` or `docs:`; these are left out of the user-facing list in the release notes.
+- No AI attribution: do not add `Co-Authored-By:` or similar trailers, or "generated with" lines, to commit messages or pull requests. The owner is the author.
 
 ## Releases and release notes
 
