@@ -12,6 +12,7 @@ test('real HTTP downloader and production Chromium interception: redirects, cook
   if(req.url==='/denied'){res.writeHead(403);return res.end('Forbidden');}
   if(req.url==='/private'){res.writeHead(302,{location:'http://127.0.0.1/secret'});return res.end();}
   if(req.url==='/huge'){res.setHeader('content-encoding','gzip');return res.end(zlib.gzipSync('x'.repeat(MAX_BYTES+1)));}
+  if(req.url==='/big'){res.setHeader('content-type','image/jpeg');const chunk=Buffer.alloc(1024*1024);let sent=0;const pump=()=>{while(sent<12&&res.write(chunk))sent++;if(sent<12)res.once('drain',pump);else res.end();};return pump();}
   if(req.url==='/shell'){res.setHeader('content-type','text/html');return res.end(`<html><body>Loading<script>document.body.innerHTML=${JSON.stringify(html).replace(/</g,"\\u003c")}</script></body></html>`);}
   res.setHeader('content-type','text/html; charset=utf-8');res.setHeader('content-encoding','gzip');res.end(zlib.gzipSync(html));
  });
@@ -36,6 +37,7 @@ test('real HTTP downloader and production Chromium interception: redirects, cook
   await assert.rejects(download('http://fixture.example/private'),/private nettverksadresser/);
   await assert.rejects(renderArticle('http://fixture.example/private'),/private nettverksadresser/);
   await assert.rejects(download('http://fixture.example/huge'),/5 MB/);
+  await assert.rejects(download('http://fixture.example/big'),/Svaret er større enn grensen på 5 MB\./);
  }finally{requestMock.mock.restore();lookupMock.mock.restore();await new Promise(resolve=>server.close(resolve));}
 });
 test('Chromium installation advice appears only for a missing executable',()=>{assert(!extractionError(Error('HTTP 403')).includes('install chromium'));assert(!extractionError(Error('net::ERR_FAILED')).includes('install chromium'));assert(extractionError(Error("Executable doesn't exist at C:/browser")).includes('install chromium'));});

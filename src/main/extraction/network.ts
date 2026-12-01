@@ -45,7 +45,10 @@ export async function download(value: string, redirects = 0, options: DownloadOp
    const decoder=encoding==='gzip'?createGunzip():encoding==='br'?createBrotliDecompress():encoding==='deflate'?createInflate():undefined;
    if(encoding && encoding!=='identity' && !decoder){res.destroy();reject(Error(`Komprimeringen ${encoding} støttes ikke.`));return;}
    let wireSize=0,size=0;const chunks:Buffer[]=[];
-   const fail=(error:Error)=>{res.destroy();decoder?.destroy();req.destroy();reject(error);};
+   // Settle once and reject first: destroying the response emits 'aborted'
+   // synchronously, which must not replace the error that caused the stop.
+   let failed=false;
+   const fail=(error:Error)=>{if(failed)return;failed=true;reject(error);res.destroy();decoder?.destroy();req.destroy();};
    res.on('data',(chunk:Buffer)=>{wireSize+=chunk.length;if(wireSize>MAX_BYTES)fail(Error('Svaret er større enn grensen på 5 MB.'));});
    const body=decoder?res.pipe(decoder):res;
    body.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>MAX_BYTES){fail(Error('Det utpakkede svaret er større enn grensen på 5 MB.'));return;}chunks.push(chunk);});
