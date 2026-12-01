@@ -61,7 +61,7 @@ function renderBlocks(blocks: ContentBlock[]): { html: string; text: string }[] 
 
 export function formattedBokmal(project: Project): { html: string; text: string } {
  const parts = renderBlocks(editorProject(project).blocks!);
- if (!parts.length) throw new Error('Add Norwegian text before copying the article.');
+ if (!parts.length) throw new Error('Skriv norsk tekst før du kopierer artikkelen.');
  return {
   html: '<article lang="nb">' + parts.map(part => part.html).join('') + '</article>',
   text: parts.map(part => part.text).filter(Boolean).join('\n\n'),

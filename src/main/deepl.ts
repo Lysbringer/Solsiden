@@ -10,8 +10,8 @@ export async function translateWithDeepL(input: unknown, key: string, request = 
   row.every(span => span && typeof span.text === 'string' &&
    (span.href === undefined || typeof span.href === 'string') &&
    (span.marks === undefined || (Array.isArray(span.marks) && span.marks.every((mark: string) => Object.hasOwn(tags, mark)))))
- )) throw new Error('Invalid DeepL translation request.');
- if (JSON.stringify(input).length > 100000) throw new Error('This article is too long for DeepL translation.');
+ )) throw new Error('Ugyldig oversettelsesforespørsel til DeepL.');
+ if (JSON.stringify(input).length > 100000) throw new Error('Artikkelen er for lang til å oversettes med DeepL.');
  const rows = input as Inline[][];
  const sources = rows.map(row => {
   const links = new Map<string, string>();
@@ -34,19 +34,19 @@ export async function translateWithDeepL(input: unknown, key: string, request = 
   for (let start = 0; start < sources.length; start += 25) {
    const batch = sources.slice(start, start + 25);
    const body = JSON.stringify({ text: batch.map(source => source.html), source_lang: 'EN', target_lang: 'NB', tag_handling: 'html', ...(context ? { context } : {}) });
-   if (Buffer.byteLength(body) > 128 * 1024) throw new Error('This article exceeds DeepL’s request size limit.');
+   if (Buffer.byteLength(body) > 128 * 1024) throw new Error('Artikkelen er større enn DeepL tillater i én forespørsel.');
    const response = await request(endpoint, {
     method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + key, 'Content-Type': 'application/json' },
     body, signal: AbortSignal.timeout(60000), redirect: 'error',
    });
-   if ([401, 403].includes(response.status)) throw new Error('DeepL rejected the API key. Check it in Settings.');
-   if (response.status === 456) throw new Error('The DeepL translation allowance is exhausted.');
-   if (response.status === 429) throw new Error('DeepL rate limit reached. Try again shortly.');
-   if (!response.ok) throw new Error('DeepL translation failed (HTTP ' + response.status + ').');
+   if ([401, 403].includes(response.status)) throw new Error('DeepL avviste nøkkelen. Sjekk den i Innstillinger.');
+   if (response.status === 456) throw new Error('Kvoten din hos DeepL er brukt opp.');
+   if (response.status === 429) throw new Error('DeepL får for mange forespørsler akkurat nå. Prøv igjen om litt.');
+   if (!response.ok) throw new Error('Oversettelsen med DeepL mislyktes (HTTP ' + response.status + ').');
    const result = (await response.json()).translations;
-   if (!Array.isArray(result) || result.length !== batch.length) throw new Error('DeepL returned an incomplete translation.');
+   if (!Array.isArray(result) || result.length !== batch.length) throw new Error('DeepL returnerte en ufullstendig oversettelse.');
    result.forEach((item, index) => {
-    if (typeof item?.text !== 'string') throw new Error('DeepL returned an invalid translation.');
+    if (typeof item?.text !== 'string') throw new Error('DeepL returnerte en ugyldig oversettelse.');
     const template = dom.window.document.createElement('template');
     template.innerHTML = item.text;
     const links = batch[index].links;
@@ -67,7 +67,7 @@ export async function translateWithDeepL(input: unknown, key: string, request = 
     }
     const spans = read(template.content);
     if (!spans.some(span => span.text.trim()) || seen.size !== links.size) {
-     throw new Error('DeepL returned a blank block or lost an article link. No translation was applied.');
+     throw new Error('DeepL returnerte et tomt avsnitt eller mistet en lenke. Ingen oversettelse ble satt inn.');
     }
     translations.push(spans);
    });
@@ -80,7 +80,7 @@ export async function suggestDeepLHeadline(input: unknown, key: string, request 
  const { headline, context } = (input ?? {}) as { headline?: unknown; context?: unknown };
  if (typeof context !== 'string' || !context.trim() || context.length > 6000 ||
   !Array.isArray(headline) || !headline.some(span => typeof span?.text === 'string' && span.text.trim())) {
-  throw new Error('Add an English headline and article text to suggest a contextual headline.');
+  throw new Error('Legg inn en engelsk tittel og artikkeltekst for å få forslag til tittel.');
  }
  const [suggestion] = await translateWithDeepL([headline], key, request, context);
  return suggestion;

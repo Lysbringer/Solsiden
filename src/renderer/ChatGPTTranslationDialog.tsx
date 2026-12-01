@@ -44,47 +44,47 @@ export function ChatGPTTranslationDialog({ rows, onImport, onClose }: {
   let result: ReturnType<typeof parseReply>;
   try { result = parseReply(reply); }
   catch {
-   setError('The JSON reply is incomplete or invalid. Copy the full reply from ChatGPT, including the end.');
+   setError('Svaret er ufullstendig eller ugyldig JSON. Kopier hele svaret fra AI-chatten, også slutten.');
    return;
   }
   if (result?.requestId !== requestId) {
-   setError('This reply does not match the current prompt. Copy the prompt above and use its reply.');
+   setError('Svaret hører ikke til denne prompten. Kopier prompten over på nytt og bruk svaret på den.');
    return;
   }
   const translated = result.translations;
   if (!Array.isArray(translated)) {
-   setError('The reply is missing the translations array.');
+   setError('Svaret mangler oversettelsene (translations).');
    return;
   }
   if (translated.length !== rows.length) {
-   setError('The reply has ' + translated.length + ' rows. This prompt expects ' + rows.length + '. Ask ChatGPT for the complete reply with the same number of rows.');
+   setError('Svaret har ' + translated.length + ' rader, men denne prompten venter ' + rows.length + '. Be AI-chatten om hele svaret med like mange rader.');
    return;
   }
   const invalid = translated.findIndex((row, i) => !Array.isArray(row) || row.length !== rows[i].length ||
    !row.every(span => typeof span === 'string') || !row.some(span => span.trim()));
   if (invalid >= 0) {
-   setError('Translation row ' + (invalid + 1) + ' must contain ' + rows[invalid].length + ' text spans and a nonblank translation. Ask ChatGPT to keep the original structure.');
+   setError('Rad ' + (invalid + 1) + ' i oversettelsen må ha ' + rows[invalid].length + ' tekstbiter og kan ikke være tom. Be AI-chatten beholde den opprinnelige strukturen.');
    return;
   }
   onImport(translated);
  }
 
  return <dialog ref={dialog} className="save-as-dialog chatgpt-translation-dialog" aria-labelledby="chatgpt-translation-title" onCancel={event => { event.preventDefault(); onClose(); }}>
-  <h2 id="chatgpt-translation-title">Translate with ChatGPT</h2>
-  <p>Copy the prompt into your ChatGPT conversation, then paste its reply below. The prompt contains the English text from blocks with no Norwegian translation.</p>
-  <label htmlFor="chatgpt-prompt">ChatGPT prompt</label>
-  <textarea id="chatgpt-prompt" ref={promptBox} readOnly value={prompt}/>
-  <button type="button" onClick={async () => {
-   try { await navigator.clipboard.writeText(prompt); setCopyStatus('Prompt copied.'); }
-   catch { promptBox.current?.select(); setCopyStatus('Press Ctrl+C to copy the selected prompt.'); }
-  }}>Copy prompt</button>
+  <h2 id="chatgpt-translation-title">AI Chat</h2>
+  <p>Kopier prompten inn i en AI-chat, for eksempel ChatGPT, Claude eller Gemini, og lim inn svaret under. Prompten inneholder den engelske teksten fra avsnitt som ikke har norsk oversettelse ennå.</p>
+  <label htmlFor="chatgpt-prompt">AI Chat-prompt</label>
+  <textarea id="chatgpt-prompt" data-help="ai-chat-prompt" ref={promptBox} readOnly value={prompt}/>
+  <button type="button" data-help="ai-chat-copy" onClick={async () => {
+   try { await navigator.clipboard.writeText(prompt); setCopyStatus('Prompten er kopiert.'); }
+   catch { promptBox.current?.select(); setCopyStatus('Trykk Ctrl+C for å kopiere den markerte prompten.'); }
+  }}>Kopier prompt</button>
   <span role="status">{copyStatus}</span>
-  <label htmlFor="chatgpt-reply">ChatGPT reply</label>
-  <textarea id="chatgpt-reply" value={reply} onChange={event => { setReply(event.target.value); setError(''); }}/>
+  <label htmlFor="chatgpt-reply">AI Chat-svar</label>
+  <textarea id="chatgpt-reply" data-help="ai-chat-reply" value={reply} onChange={event => { setReply(event.target.value); setError(''); }}/>
   {error && <p role="alert" className="save-dialog-error">{error}</p>}
   <div className="actions">
-   <button type="button" onClick={onClose}>Cancel</button>
-   <button type="button" className="new" disabled={!reply.trim()} onClick={importReply}>Import translation</button>
+   <button type="button" data-help="ai-chat-cancel" onClick={onClose}>Avbryt</button>
+   <button type="button" className="new" data-help="ai-chat-import" disabled={!reply.trim()} onClick={importReply}>Hent inn oversettelse</button>
   </div>
  </dialog>;
 }

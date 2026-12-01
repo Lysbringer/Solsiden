@@ -1,9 +1,12 @@
+import { errorText } from '../shared/error-text';
 import React, { useEffect, useRef, useState } from 'react';
+
+const LOADING = 'Laster DeepL …';
 
 export function DeepLPanel({ source, onClose, onAccept, formatted }: {
  source: string; onClose: () => void; onAccept: (text: string) => void; formatted: boolean;
 }) {
- const [status, setStatus] = useState('Loading DeepL…');
+ const [status, setStatus] = useState(LOADING);
  const [reading, setReading] = useState(false);
  const [preview, setPreview] = useState<string>();
  const surface = useRef<HTMLDivElement>(null);
@@ -29,11 +32,11 @@ export function DeepLPanel({ source, onClose, onAccept, formatted }: {
   }
   const initial = bounds();
   let last = JSON.stringify(initial);
-  setStatus('Loading DeepL…');
+  setStatus(LOADING);
   window.desktop.openDeepLPanel(id, source, initial).then(() => {
    if (active) setStatus('');
   }).catch(() => {
-   if (active) setStatus('Could not load DeepL. Check your connection, then close and reopen the popup.');
+   if (active) setStatus('Kunne ikke laste DeepL. Sjekk nettforbindelsen, og lukk og åpne DeepL på nytt.');
   });
   function schedulePosition() {
    if (frame) return;
@@ -77,12 +80,12 @@ export function DeepLPanel({ source, onClose, onAccept, formatted }: {
   setReading(true);
   setStatus('');
   try { setPreview(await window.desktop.readDeepLTranslation(id)); }
-  catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
+  catch (error) { setStatus(errorText(error)); }
   finally { setReading(false); }
  }
 
  async function close(translation?: string) {
-  const field = surface.current?.closest('.article-editor')?.querySelector<HTMLElement>('.deepl-active-row [aria-label^="translation "][contenteditable="true"]');
+  const field = surface.current?.closest('.article-editor')?.querySelector<HTMLElement>('.deepl-active-row [data-side="translation"][contenteditable="true"]');
   try {
    await window.desktop.closeDeepLPanel(id);
    if (!surface.current?.isConnected) return;
@@ -90,31 +93,31 @@ export function DeepLPanel({ source, onClose, onAccept, formatted }: {
    onClose();
    requestAnimationFrame(() => field?.focus());
   } catch {
-   setStatus('Could not close DeepL. Try again.');
+   setStatus('Kunne ikke lukke DeepL. Prøv igjen.');
   }
  }
 
- return <section className="deepl-row-panel" aria-label="DeepL Translator" aria-busy={status === 'Loading DeepL…'}
+ return <section className="deepl-row-panel" aria-label="DeepL-oversetter" aria-busy={status === LOADING}
   onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
   <div className="deepl-row-toolbar">
    {status && <p role="status">{status}</p>}
    <div className="deepl-row-actions">
-    <button type="button" className="deepl-action-bar" disabled={reading || status === 'Loading DeepL…'} onClick={readTranslation}>
-     {reading ? 'Reading translation…' : 'Use this translation'}
+    <button type="button" className="deepl-action-bar" data-help="deepl-use-translation" disabled={reading || status === LOADING} onClick={readTranslation}>
+     {reading ? 'Henter oversettelsen …' : 'Bruk denne oversettelsen'}
     </button>
-    <button type="button" className="deepl-action-bar" onClick={() => void close()}>Close DeepL</button>
+    <button type="button" className="deepl-action-bar" data-deepl-close="" data-help="deepl-close" onClick={() => void close()}>Lukk DeepL</button>
    </div>
   </div>
   <div className="deepl-row-surface" ref={surface}/>
-  {preview && <dialog ref={previewDialog} className="save-as-dialog deepl-translation-preview" aria-label="Preview DeepL translation"
+  {preview && <dialog ref={previewDialog} className="save-as-dialog deepl-translation-preview" aria-label="Forhåndsvis oversettelsen fra DeepL"
    onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}
    onCancel={event => { event.preventDefault(); setPreview(undefined); }}>
-   <h2>Preview DeepL translation</h2>
+   <h2>Forhåndsvis oversettelsen fra DeepL</h2>
    <p lang="nb" className="deepl-preview-text">{preview}</p>
-   {formatted && <p>Applying this text replaces the current field’s formatting and links.</p>}
+   {formatted && <p>Hvis du bruker denne teksten, forsvinner formateringen og lenkene i feltet.</p>}
    <div className="actions">
-    <button autoFocus type="button" onClick={() => setPreview(undefined)}>Cancel</button>
-    <button type="button" className="new" onClick={() => void close(preview)}>Replace Norwegian text</button>
+    <button autoFocus type="button" data-help="deepl-preview-cancel" onClick={() => setPreview(undefined)}>Avbryt</button>
+    <button type="button" className="new" data-help="deepl-preview-replace" onClick={() => void close(preview)}>Erstatt norsk tekst</button>
    </div>
   </dialog>}
  </section>;

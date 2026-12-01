@@ -1,14 +1,17 @@
-import { app, BrowserWindow, clipboard, ipcMain, dialog, Menu, safeStorage, session, utilityProcess, WebContentsView } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, dialog, Menu, safeStorage, session, shell, utilityProcess, WebContentsView } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
-import type { DeepLPanelBounds, Project } from '../shared/types';
+import type { AIServiceId, AIServiceInfo, DeepLPanelBounds, DeepLResult, Project } from '../shared/types';
+import { AI_SERVICES } from './ai-providers';
 import { ExtractionRunner } from './extraction/runner';
 import { ProjectStore } from './project-store';
-import { translateToBokmal } from './translate';
 import { suggestDeepLHeadline, translateWithDeepL } from './deepl';
 import { formattedBokmal } from '../shared/formatted-bokmal';
 import { UpdateController } from './update-controller';
+import { isDeepLPageUrl } from './deepl-links';
+import { createSettingsStore, SettingsKeyError, type SettingsStore } from './settings-store';
+import { fetchDeepLUsage } from './deepl-usage';
 const appData = app.getPath('appData');
 const testProfile = process.env.BOKMAL_TEST_USER_DATA;
 const articleProfile = testProfile || path.join(appData, app.isPackaged ? 'Solside' : 'Solside Developer Edition');
@@ -50,6 +53,7 @@ function createUpdates(onState: (state: import('../shared/types').UpdateState) =
 }
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
+ Menu.setApplicationMenu(null);
  const root = app.getPath('userData');
  const dbPath = path.join(root, 'projects.sqlite');
  const settingsPath = path.join(root, 'settings.json');
@@ -57,7 +61,7 @@ else app.whenReady().then(async () => {
  const db = fs.existsSync(dbPath) ? new SQL.Database(fs.readFileSync(dbPath)) : new SQL.Database();
  const store = new ProjectStore(db, dbPath);
  const win = new BrowserWindow({ width: 1440, height: 940, minWidth: 1000, minHeight: 650, backgroundColor: '#FFF8EC',
-  title: `Solside ${app.getVersion()}${app.isPackaged ? '' : ' — Developer Edition'}`,
+  title: `Solside ${app.getVersion()}${app.isPackaged ? '' : ' — Utviklerutgave'}`,
   icon: path.join(__dirname, '../../dist/solside-icon.png'),
   webPreferences: {
    preload: path.join(__dirname, '../preload/index.js'),
@@ -71,11 +75,11 @@ else app.whenReady().then(async () => {
  function addEditMenu(contents: Electron.WebContents) {
   contents.on('context-menu', (_event, { isEditable, editFlags }) => {
    if (!isEditable && !editFlags.canCopy) return;
-   const copy = { label: 'Copy', enabled: editFlags.canCopy, click: () => contents.copy() };
+   const copy = { label: 'Kopier', enabled: editFlags.canCopy, click: () => contents.copy() };
    const items = isEditable ? [
-    { label: 'Cut', enabled: editFlags.canCut, click: () => contents.cut() },
+    { label: 'Klipp ut', enabled: editFlags.canCut, click: () => contents.cut() },
     copy,
-    { label: 'Paste', enabled: editFlags.canPaste, click: () => contents.paste() },
+    { label: 'Lim inn', enabled: editFlags.canPaste, click: () => contents.paste() },
    ] : [copy];
    Menu.buildFromTemplate(items).popup({ window: win });
   });
@@ -91,20 +95,20 @@ else app.whenReady().then(async () => {
  const extractionRunner=new ExtractionRunner(url=>utilityProcess.fork(path.join(__dirname,'extraction/worker.js'),[url],{stdio:'pipe',execArgv:[]}));
  ipcMain.handle('article:extract', async(event,url,requestId='legacy')=>{
   trusted(event);
-  if(typeof url!=='string'||url.length>4096||typeof requestId!=='string'||requestId.length>128)throw Error('Invalid extraction request.');
+  if(typeof url!=='string'||url.length>4096||typeof requestId!=='string'||requestId.length>128)throw Error('Ugyldig forespørsel om henting.');
   return extractionRunner.run(url,requestId);
  });
- ipcMain.handle('article:cancel', (event,requestId)=>{trusted(event);if(typeof requestId!=='string')throw Error('Invalid extraction request.');extractionRunner.cancel(requestId);});
+ ipcMain.handle('article:cancel', (event,requestId)=>{trusted(event);if(typeof requestId!=='string')throw Error('Ugyldig forespørsel om henting.');extractionRunner.cancel(requestId);});
  let imageLoading=false;
  ipcMain.handle('article:image', async(event,url)=>{
-  trusted(event);if(imageLoading)throw Error('An image request is already running.');
-  if(typeof url!=='string'||url.length>4096)throw Error('Invalid image URL.');
+  trusted(event);if(imageLoading)throw Error('Et bilde lastes allerede inn.');
+  if(typeof url!=='string'||url.length>4096)throw Error('Ugyldig bildeadresse.');
   imageLoading=true;
   try{return await new Promise((resolve,reject)=>{
    const worker=utilityProcess.fork(path.join(__dirname,'extraction/worker.js'),[url,'image'],{stdio:'pipe',execArgv:[]});
-   const timer=setTimeout(()=>{worker.kill();reject(Error('Image timed out'));},20000);
+   const timer=setTimeout(()=>{worker.kill();reject(Error('Det tok for lang tid å laste inn bildet.'));},20000);
    worker.once('message',message=>{clearTimeout(timer);worker.kill();message.error?reject(Error(message.error)):resolve(message.result);});
-   worker.once('exit',()=>{clearTimeout(timer);reject(Error('Image process stopped'));});
+   worker.once('exit',()=>{clearTimeout(timer);reject(Error('Innlastingen av bildet stoppet.'));});
   });}finally{imageLoading=false;}
  });
  ipcMain.handle('projects:delete-many',(event,ids)=>{trusted(event);store.deleteMany(ids);});
@@ -116,26 +120,19 @@ else app.whenReady().then(async () => {
   clipboard.write(formattedBokmal(project));
  });
  let translating = false;
- function readSettings() {
-  const saved = fs.existsSync(settingsPath) ? JSON.parse(fs.readFileSync(settingsPath, 'utf8')) : {};
-  const keys: Record<string, string> = { ...(saved.key && saved.provider ? { [saved.provider]: saved.key } : {}), ...saved.keys };
-  return { provider: saved.provider ?? 'OpenAI', keys };
- }
- async function runTranslation<T>(provider: 'OpenAI' | 'DeepL', rows: unknown, translate: (rows: unknown, key: string) => Promise<T>) {
-  if (translating) throw new Error('A translation is already running.');
-  const encrypted = readSettings().keys[provider];
-  if (!encrypted) throw new Error('Save an ' + provider + ' API key in Settings to translate.');
-  let key: string;
-  try { key = safeStorage.decryptString(Buffer.from(encrypted, 'base64')); }
-  catch { throw new Error('The saved ' + provider + ' API key could not be read. Enter the key again in Settings.'); }
+ const settingsStore: SettingsStore = createSettingsStore(settingsPath, {
+  available: () => safeStorage.isEncryptionAvailable(),
+  encrypt: text => safeStorage.encryptString(text).toString('base64'),
+  decrypt: value => safeStorage.decryptString(Buffer.from(value, 'base64')),
+ });
+ async function runTranslation<T>(provider: string, rows: unknown, translate: (rows: unknown, key: string) => Promise<T>) {
+  if (translating) throw new Error('En oversettelse pågår allerede.');
+  const key = settingsStore.readKey(provider);
+  if (!key) throw new Error('Legg inn en nøkkel for ' + provider + ' i Innstillinger for å oversette.');
   translating = true;
   try { return await translate(rows, key); }
   finally { translating = false; }
  }
- ipcMain.handle('article:translate', (event, rows: unknown) => {
-  trusted(event);
-  return runTranslation('OpenAI', rows, translateToBokmal);
- });
  ipcMain.handle('article:translate-deepl', (event, rows: unknown) => {
   trusted(event);
   return runTranslation('DeepL', rows, translateWithDeepL);
@@ -187,7 +184,7 @@ else app.whenReady().then(async () => {
   trusted(event);
   const panel = deepLPanel;
   if (!panel || panel.id !== id || !isDeepL(panel.view.webContents.getURL())) {
-   throw new Error('Open DeepL for this paragraph first.');
+   throw new Error('Åpne DeepL for dette avsnittet først.');
   }
   const result = await panel.view.webContents.executeJavaScript(`
    (() => {
@@ -200,14 +197,14 @@ else app.whenReady().then(async () => {
    })()
   `);
   if (deepLPanel !== panel || typeof result !== 'string' || !result.trim() || result.length > 100000) {
-   throw new Error('DeepL has no matching translation to use yet.');
+   throw new Error('DeepL har ingen oversettelse av avsnittet ennå.');
   }
   return result.trim();
  });
  ipcMain.handle('article:open-deepl-panel', async (event, id: string, source: string, bounds: DeepLPanelBounds) => {
   trusted(event);
   if (typeof id !== 'string' || id.length > 80 || typeof source !== 'string' || !source.trim() || source.length > 100000) {
-   throw new Error('Select a field with English text to open in DeepL.');
+   throw new Error('Velg et felt med engelsk tekst for å åpne det i DeepL.');
   }
   closeDeepLPanel();
   const view = new WebContentsView({
@@ -272,31 +269,88 @@ else app.whenReady().then(async () => {
     })
    `);
    if (deepLPanel?.view !== view) return;
-   if (!inputReady) throw new Error('DeepL source field unavailable.');
+   if (!inputReady) throw new Error('Fant ikke tekstfeltet hos DeepL.');
    await view.webContents.insertText(source);
   }
   catch {
    if (deepLPanel?.view !== view) return;
    closeDeepLPanel();
-   throw new Error('Could not load DeepL. Check your connection and try again.');
+   throw new Error('Kunne ikke laste DeepL. Sjekk nettforbindelsen og prøv igjen.');
   }
  });
  ipcMain.on('project:dirty', (event, value) => { trusted(event); dirty = value === true; });
- ipcMain.handle('settings:get', event => {
+ // TASK 1: DeepL usage and key verification
+ const deepLKeyInput = (key: unknown) => {
+  if (typeof key !== 'string' || key.length > 500) throw new Error('Ugyldig DeepL-nøkkel.');
+  return key.trim();
+ };
+ ipcMain.handle('deepl:usage', async event => {
   trusted(event);
-  const { provider, keys } = readSettings();
-  return { provider, hasKey: !!keys[provider], configuredProviders: Object.keys(keys).filter(name => !!keys[name]) };
+  let key: string | undefined;
+  try { key = settingsStore.readKey('DeepL'); }
+  catch (error) { return { ok: false, kind: 'rejected', message: error instanceof SettingsKeyError ? error.message : 'DeepL-nøkkelen kunne ikke leses.' } as DeepLResult; }
+  if (!key) return { ok: false, kind: 'missing', message: 'DeepL er ikke koblet til.' } as DeepLResult;
+  return fetchDeepLUsage(key);
  });
- ipcMain.handle('settings:set', (event, provider, key) => {
-  trusted(event); if (!['OpenAI', 'DeepL', 'Anthropic', 'Local provider'].includes(provider) || typeof key !== 'string') throw new Error('Invalid settings');
-  key = key.trim();
-  if (key && !safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption is unavailable');
-  const { keys } = readSettings();
-  if (key) keys[provider] = safeStorage.encryptString(key).toString('base64');
-  const temp = settingsPath + '.tmp';
-  fs.writeFileSync(temp, JSON.stringify({ provider, keys }));
-  fs.renameSync(temp, settingsPath);
+ ipcMain.handle('deepl:verify-and-save', async (event, key: unknown) => {
+  trusted(event);
+  const trimmed = deepLKeyInput(key);
+  const result = await fetchDeepLUsage(trimmed);
+  if (result.ok) settingsStore.writeKey('DeepL', trimmed);
+  return result;
  });
+ ipcMain.handle('deepl:save-unverified', (event, key: unknown) => { trusted(event); settingsStore.writeKey('DeepL', deepLKeyInput(key)); });
+ ipcMain.handle('deepl:remove-key', event => { trusted(event); settingsStore.removeKey('DeepL'); });
+ // END TASK 1
+ // TASK 2: alternative AI services
+ const aiService = (id: unknown) => {
+  if (id !== 'OpenAI' && id !== 'Anthropic' && id !== 'xAI') throw new Error('Ukjent AI-tjeneste.');
+  return { id: id as AIServiceId, ...AI_SERVICES[id as AIServiceId] };
+ };
+ const aiText = (value: unknown) => {
+  if (typeof value !== 'string' || value.length > 500) throw new Error('Ugyldig verdi.');
+  return value;
+ };
+ ipcMain.handle('ai:services', event => {
+  trusted(event);
+  return (Object.keys(AI_SERVICES) as AIServiceId[]).map((id): AIServiceInfo => ({
+   id, label: AI_SERVICES[id].label, configured: settingsStore.hasKey(id),
+   model: settingsStore.readModel(id) || AI_SERVICES[id].defaultModel, defaultModel: AI_SERVICES[id].defaultModel,
+  }));
+ });
+ ipcMain.handle('ai:save', (event, id: unknown, key: unknown, model: unknown) => {
+  trusted(event);
+  const service = aiService(id), keyText = aiText(key), modelText = aiText(model);
+  settingsStore.writeKey(service.id, keyText);
+  settingsStore.writeModel(service.id, modelText);
+ });
+ ipcMain.handle('ai:remove', (event, id: unknown) => {
+  trusted(event);
+  const service = aiService(id);
+  settingsStore.removeKey(service.id);
+  settingsStore.writeModel(service.id, '');
+ });
+ ipcMain.handle('ai:models', (event, id: unknown) => {
+  trusted(event);
+  const service = aiService(id), key = settingsStore.readKey(service.id);
+  if (!key) throw new Error('Lagre en nøkkel for ' + service.label + ' i Innstillinger først.');
+  return service.listModels(key);
+ });
+ ipcMain.handle('ai:translate', (event, id: unknown, rows: unknown) => {
+  trusted(event);
+  const service = aiService(id);
+  if (!settingsStore.hasKey(service.id)) throw new Error('Lagre en nøkkel for ' + service.label + ' i Innstillinger for å oversette.');
+  return runTranslation(service.id, rows, (input, key) =>
+   service.translate(input as string[][], key, settingsStore.readModel(service.id) || service.defaultModel));
+ });
+ // END TASK 2
+ // TASK 4: open DeepL pages in the default browser
+ ipcMain.handle('shell:open-deepl', async (event, url: unknown) => {
+  trusted(event);
+  if (typeof url !== 'string' || !isDeepLPageUrl(url)) throw new Error('Kan bare åpne sider hos DeepL.');
+  await shell.openExternal(url);
+ });
+ // END TASK 4
  // Ask the renderer for its current session state on every close. A stale
  // asynchronous dirty notification must never authorize closing the window.
  let allowClose = false, closeToken = 0, closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -304,7 +358,7 @@ else app.whenReady().then(async () => {
  // so an ordinary close later never installs implicitly.
  let installAfterClose = false;
  const finishClose = (isDirty: boolean) => {
-  if (isDirty && dialog.showMessageBoxSync(win, { type: 'warning', message: installAfterClose ? 'Discard unsaved changes and restart to update?' : 'Discard unsaved changes?', detail: installAfterClose ? 'Choose Keep editing to save your project first. The update stays ready.' : 'Return to the workspace to save your project.', buttons: ['Keep editing', 'Discard changes'], defaultId: 0, cancelId: 0 }) === 0) { installAfterClose = false; return; }
+  if (isDirty && dialog.showMessageBoxSync(win, { type: 'warning', message: installAfterClose ? 'Forkaste ulagrede endringer og starte på nytt for å oppdatere?' : 'Forkaste ulagrede endringer?', detail: installAfterClose ? 'Velg «Fortsett å redigere» for å lagre artikkelen først. Oppdateringen venter på deg.' : 'Gå tilbake for å lagre artikkelen.', buttons: ['Fortsett å redigere', 'Forkast endringer'], defaultId: 0, cancelId: 0 }) === 0) { installAfterClose = false; return; }
   allowClose = true; win.close();
  };
  ipcMain.handle('update:install', event => {

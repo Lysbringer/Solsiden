@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
+import { errorText } from '../shared/error-text';
 import type { ExtractedArticle } from '../shared/future-services';
 import type { Project } from '../shared/types';
 import './style.css';
@@ -12,15 +13,20 @@ import { ArticleEditor } from './ArticleEditor';
 import { ChatGPTTranslationDialog } from './ChatGPTTranslationDialog';
 import { ConfirmArticleDialog } from './ConfirmArticleDialog';
 import { UpdateBanner, UpdateSettings, useUpdateState } from './Updates';
+import { DeepLUsageMeter } from './DeepLUsage';
+import { DeepLGuide } from './DeepLGuide';
+import { AITranslateMenu } from './AITranslateMenu';
+import { AIServicesSettings } from './AIServicesSettings';
+import type { AIServiceId, AIServiceInfo } from '../shared/types';
 import { editBlock, editorProject } from '../shared/rich-text';
-import { flattenBlocks, normalizeProject, type Inline, EditorSession } from '../shared/project';
+import { flattenBlocks, normalizeProject, type Inline, EditorSession, UNTITLED_TITLE, isUntitled, displayTitle } from '../shared/project';
 type Theme = 'light' | 'dark';
-const fresh = (): Project => ({ id: crypto.randomUUID(), title: 'Untitled article', url: '', paragraphs: [{ id: crypto.randomUUID(), original: '', translation: '' }], updatedAt: '' });
+const fresh = (): Project => ({ id: crypto.randomUUID(), title: UNTITLED_TITLE, url: '', paragraphs: [{ id: crypto.randomUUID(), original: '', translation: '' }], updatedAt: '' });
 function App() {
  const [project, setProject] = useState(fresh);
  const session = useRef(new EditorSession(project));
  const [dirty, setDirty] = useState(false);
- const [confirmation, setConfirmation] = useState<{ title: string; detail: string; action: string; run: () => void }>();
+ const [confirmation, setConfirmation] = useState<{ title: string; detail: string; action: string; run: () => void; helpId?: string; cancelHelpId?: string }>();
  const [library, setLibrary] = useState<Project[]>([]);
  const [deleteTarget,setDeleteTarget]=useState<Project[]>();
  const [deleting,setDeleting]=useState(false);
@@ -36,15 +42,17 @@ function App() {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem('solside.theme', theme);
  }, [theme]);
- const [provider, setProvider] = useState('OpenAI');
- const [savedProvider, setSavedProvider] = useState('OpenAI');
- const [key, setKey] = useState('');
- const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
+ const [usageToken, setUsageToken] = useState(0);
+ const refreshUsage = () => setUsageToken(token => token + 1);
+ const [guideOpen, setGuideOpen] = useState(false);
+ const [aiServices, setAIServices] = useState<AIServiceInfo[]>([]);
+ const loadAIServices = () => { window.desktop.aiServices?.().then(setAIServices).catch(() => setAIServices([])); };
+ const [removingDeepL, setRemovingDeepL] = useState(false);
  const translationPending = useRef(false);
  const [translating, setTranslating] = useState(false);
  const [translationError, setTranslationError] = useState('');
  const [chatTranslation, setChatTranslation] = useState<{ rows: string[][]; apply: (rows: string[][]) => void }>();
- const [message, setMessage] = useState('Ready · Projects are stored on this computer');
+ const [message, setMessage] = useState('Klar · Artiklene lagres på denne maskinen');
  const [preview, setPreview] = useState<ExtractedArticle>();
  const [urlExpanded, setUrlExpanded] = useState(true);
  const pendingExtraction=useRef<{id:string;cancelled:boolean} | undefined>(undefined);
@@ -55,10 +63,8 @@ function App() {
  const [query, setQuery] = useState('');
  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('bokmal.sidebarCollapsed') === 'true');
  useEffect(() => { localStorage.setItem('bokmal.sidebarCollapsed', String(sidebarCollapsed)); }, [sidebarCollapsed]);
- const refresh = () => window.desktop.list().then(setLibrary).catch(error => setMessage(String(error)));
- useEffect(() => { refresh(); window.desktop.settings().then(s => {
-  setProvider(s.provider); setSavedProvider(s.provider); setConfiguredProviders(s.configuredProviders ?? []);
- }).catch(error => setMessage(String(error))); }, []);
+ const refresh = () => window.desktop.list().then(setLibrary).catch(error => setMessage(errorText(error)));
+ useEffect(() => { refresh(); loadAIServices(); }, []);
  function sync() { setProject(session.current.project); setDirty(session.current.dirty); window.desktop.setDirty(session.current.dirty); }
  function change(next: Project) { session.current.edit(next); sync(); }
  function open(next: Project) {
@@ -67,16 +73,16 @@ function App() {
    sync(); setUrlExpanded(!next.url); setTranslationError('');
   };
   if (session.current.dirty) setConfirmation({
-   title: 'Discard unsaved changes?', detail: 'Switching articles will discard the current unsaved changes.',
-   action: 'Discard and switch', run: proceed,
+   title: 'Forkaste ulagrede endringer?', detail: 'Hvis du bytter artikkel, forsvinner de ulagrede endringene i artikkelen som er åpen.',
+   action: 'Forkast og bytt', run: proceed,
   });
   else proceed();
  }
  async function copyBokmal() {
   try {
    await window.desktop.copyFormattedBokmal(session.current.project);
-   setMessage('Formatted Bokmål copied to the clipboard.');
-  } catch (error) { setMessage(error instanceof Error ? error.message : String(error)); }
+   setMessage('Formatert bokmål er kopiert til utklippstavlen.');
+  } catch (error) { setMessage(errorText(error)); }
  }
  function prepareTranslation() {
   setTranslationError('');
@@ -85,13 +91,13 @@ function App() {
   const targets = flattenBlocks(editorProject(snapshot).blocks!).filter(block =>
    block.kind !== 'image' && block.original.text.some(span => span.text.trim()) &&
    !block.translation.text.some(span => span.text.trim()) &&
-   !(block.id === snapshot.id + ':headline' && snapshot.title === 'Untitled article')
+   !(block.id === snapshot.id + ':headline' && isUntitled(snapshot.title))
   );
-  if (!targets.length) { setTranslationError('There is no untranslated English text in this article.'); return; }
+  if (!targets.length) { setTranslationError('Det finnes ingen uoversatt engelsk tekst i denne artikkelen.'); return; }
   const source = targets.map(block => block.original.text);
   function apply(rows: Inline[][]) {
    if (generation !== session.current.generation || snapshot !== session.current.project) {
-    setMessage('The article changed during the request. Run it again to use your current text.');
+    setMessage('Artikkelen ble endret underveis. Oversett på nytt for å bruke teksten slik den er nå.');
     return;
    }
    const next = editorProject(snapshot);
@@ -106,7 +112,7 @@ function App() {
     else next.paragraphs.push({ id: target.id, original: target.original.text.map(span => span.text).join(''), translation });
    });
    change(next);
-   setMessage('Bokmål draft ready. Review it and save manually.');
+   setMessage('Bokmålsutkastet er klart. Les gjennom og lagre selv.');
   }
   return {
    source,
@@ -116,32 +122,47 @@ function App() {
     row.map((span, offset) => ({ ...span, text: rows[index][offset] })))),
   };
  }
- async function translate() {
+ /** DeepL is the main translator. Without a key, the connection guide opens instead. */
+ async function translate(service?: AIServiceId) {
   if (translationPending.current) return;
-  if (savedProvider !== 'OpenAI' && savedProvider !== 'DeepL') {
-   setTranslationError('Choose OpenAI or DeepL in Settings to translate via API.');
-   return;
-  }
-  const prepared = prepareTranslation();
-  if (!prepared) return;
-  const generation = session.current.generation;
+  // Claim the slot before any await, so a second click cannot start another translation.
   translationPending.current = true;
   setTranslating(true);
   try {
-   if (savedProvider === 'DeepL') prepared.apply(await window.desktop.translateDeepL(prepared.source));
-   else prepared.applySpans(await window.desktop.translate(prepared.rows));
-  } catch (error) {
-   if (generation === session.current.generation) setTranslationError(String(error));
+   if (!service && window.desktop.deepLUsage) {
+    const usage = await window.desktop.deepLUsage().catch(() => undefined);
+    if (usage && !usage.ok && usage.kind === 'missing') { setGuideOpen(true); return; }
+   }
+   const prepared = prepareTranslation();
+   if (!prepared) return;
+   const generation = session.current.generation;
+   try {
+    if (service) prepared.applySpans(await window.desktop.translateWithAI(service, prepared.rows));
+    else prepared.apply(await window.desktop.translateDeepL(prepared.source));
+   } catch (error) {
+    if (generation === session.current.generation) setTranslationError(errorText(error));
+   }
+   if (!service) refreshUsage();
   } finally {
    translationPending.current = false;
    setTranslating(false);
   }
  }
+ const [deepLNote, setDeepLNote] = useState('');
+ function askRemoveDeepLKey() {
+  setConfirmation({ title: 'Fjerne DeepL-nøkkelen?', detail: 'Nøkkelen fjernes fra denne maskinen. Du må legge den inn på nytt for å oversette med DeepL.', action: 'Fjern nøkkel', helpId: 'deepl-remove-confirm', cancelHelpId: 'deepl-remove-cancel', run: () => void removeDeepLKey() });
+ }
+ async function removeDeepLKey() {
+  setRemovingDeepL(true); setDeepLNote('');
+  try { await window.desktop.removeDeepLKey(); refreshUsage(); setDeepLNote('DeepL-nøkkelen er fjernet.'); }
+  catch (error) { setDeepLNote(errorText(error)); }
+  finally { setRemovingDeepL(false); }
+ }
  function loadArticle() {
   if (pendingExtraction.current) return;
   if (session.current.dirty) setConfirmation({
-   title: 'Load article preview?', detail: 'Your current unsaved article will stay open until you accept the replacement.',
-   action: 'Load preview', run: () => void startExtraction(),
+   title: 'Hente forhåndsvisning av artikkelen?', detail: 'Den ulagrede artikkelen din blir værende åpen til du godtar den nye.',
+   action: 'Hent forhåndsvisning', run: () => void startExtraction(),
   });
   else void startExtraction();
  }
@@ -150,42 +171,42 @@ function App() {
   const request={id:crypto.randomUUID(),cancelled:false};pendingExtraction.current=request;
   setLoading(true);setCancelling(false);setExtractionError('');setPreview(undefined);
   try { const result=await window.desktop.extract(session.current.project.url,request.id);if(pendingExtraction.current===request&&!request.cancelled)setPreview(result); }
-  catch(error) { if(pendingExtraction.current===request&&!request.cancelled){setExtractionError(String(error));setMessage('Extraction failed. Review the error above the article.');} }
+  catch(error) { if(pendingExtraction.current===request&&!request.cancelled){setExtractionError(errorText(error));setMessage('Hentingen mislyktes. Se feilmeldingen over artikkelen.');} }
   finally { if(pendingExtraction.current===request&&!request.cancelled){pendingExtraction.current=undefined;setLoading(false);} }
  }
  async function cancelExtraction() {
   const request=pendingExtraction.current;if(!request||request.cancelled)return;
   request.cancelled=true;setCancelling(true);
-  try { await window.desktop.cancelExtraction(request.id);setMessage('Extraction cancelled. Your article is unchanged.'); }
-  catch(error){setExtractionError('Could not confirm cancellation: '+String(error));}
+  try { await window.desktop.cancelExtraction(request.id);setMessage('Hentingen er avbrutt. Artikkelen din er uendret.'); }
+  catch(error){setExtractionError('Kunne ikke bekrefte at hentingen ble avbrutt: '+errorText(error));}
   finally {if(pendingExtraction.current===request){pendingExtraction.current=undefined;setLoading(false);setCancelling(false);}}
  }
  function acceptArticle() {
   if (!preview) return;
   const proceed = () => {
    session.current.acceptExtraction(preview, crypto.randomUUID(), () => true);
-   sync(); setUrlExpanded(false); setPreview(undefined); setMessage('Article accepted. Save manually to keep it.');
+   sync(); setUrlExpanded(false); setPreview(undefined); setMessage('Artikkelen er tatt inn. Lagre den selv for å beholde den.');
   };
   if (session.current.dirty) setConfirmation({
-   title: 'Discard unsaved changes?', detail: 'Accepting the preview will replace the current article and discard its unsaved changes.',
-   action: 'Discard and accept', run: proceed,
+   title: 'Forkaste ulagrede endringer?', detail: 'Hvis du godtar forhåndsvisningen, erstattes artikkelen som er åpen, og de ulagrede endringene forsvinner.',
+   action: 'Forkast og godta', run: proceed,
   });
   else proceed();
  }
  async function save(asNew = false, copyTitle?:string):Promise<boolean> {
-  if(session.current.saving){setSaveError('A save is already in progress.');return false;}
+  if(session.current.saving){setSaveError('Lagring pågår allerede.');return false;}
   const title=asNew?copyTitle?.trim():session.current.project.title;
-  if(!title?.trim()){setSaveError('Enter an article name before saving.');return false;}
+  if(!title?.trim()){setSaveError('Skriv inn et artikkelnavn før du lagrer.');return false;}
   setSaving(true);setSaveError('');
   try {
    const saved=await session.current.save(window.desktop.save,asNew?crypto.randomUUID():undefined,title);
    sync();
    setLibrary(current=>[saved,...current.filter(item=>item.id!==saved.id)]);
    if(asNew){setQuery('');setSaveAsOpen(false);}
-   setMessage(session.current.dirty?'Snapshot saved; newer edits are unsaved':'Project saved locally');
-   try{setLibrary(await window.desktop.list());}catch(error){setSaveError('Project saved, but the library could not refresh: '+String(error));}
+   setMessage(session.current.dirty?'Lagret, men de nyeste endringene er ikke lagret':'Artikkelen er lagret på denne maskinen');
+   try{setLibrary(await window.desktop.list());}catch(error){setSaveError('Artikkelen er lagret, men biblioteket kunne ikke oppdateres: '+errorText(error));}
    return true;
-  }catch(error){sync();setSaveError('Save failed: '+String(error));setMessage('Save failed. Your article remains open.');return false;}
+  }catch(error){sync();setSaveError('Lagring mislyktes: '+errorText(error));setMessage('Lagring mislyktes. Artikkelen er fortsatt åpen.');return false;}
   finally{setSaving(false);}
  }
  async function deleteArticle() {
@@ -197,43 +218,45 @@ function App() {
    if(ids.length===1)await window.desktop.deleteArticle(ids[0]);else await window.desktop.deleteArticles(ids);
    setLibrary(current=>current.filter(item=>!target.some(p=>p.id===item.id)));
    if(target.some(p=>p.id===session.current.project.id)){session.current.open(fresh(),()=>true);sync();setUrlExpanded(true);}
-   setDeleteTarget(undefined);setMessage(target.length===1?'Article deleted from the local library.':target.length+' articles deleted from the local library.');
-   try{setLibrary(await window.desktop.list());}catch(error){setDeleteError('Article deleted, but library refresh failed: '+String(error));}
-  }catch(error){setDeleteError('Deletion failed: '+String(error));}
+   setDeleteTarget(undefined);setMessage(target.length===1?'Artikkelen er slettet fra artikkelbiblioteket.':target.length+' artikler er slettet fra artikkelbiblioteket.');
+   try{setLibrary(await window.desktop.list());}catch(error){setDeleteError('Artikkelen er slettet, men biblioteket kunne ikke oppdateres: '+errorText(error));}
+  }catch(error){setDeleteError('Sletting mislyktes: '+errorText(error));}
   finally{deletingRef.current=false;setDeleting(false);}
  }
  const blocks=editorProject(project).blocks!;
  function changeBlock(id:string,side:'original'|'translation',text:Inline[]) { change(editBlock(session.current.project,id,side,text)); }
  function addBlock() { const next=normalizeProject(session.current.project);const id=crypto.randomUUID();next.blocks!.push({id,kind:'paragraph',original:{text:[]},translation:{text:[]}});next.paragraphs.push({id,original:'',translation:''});change(next); }
  const newArticle = () => open(fresh());
- const openSettings = () => { setProvider(savedProvider); showSettings(true); };
- return <div className="app"><aside className={sidebarCollapsed ? "article-sidebar is-collapsed" : "article-sidebar"} aria-label="Article sidebar">
+ const openSettings = () => showSettings(true);
+ return <div className="app"><aside className={sidebarCollapsed ? "article-sidebar is-collapsed" : "article-sidebar"} aria-label="Sidepanel">
   <div className="sidebar-top">
    <div className="sidebar-brand">
     <img className="brand" src="./solside-icon.png" width="40" height="40" alt=""/>
     <h2 className="solside-wordmark" hidden={sidebarCollapsed}>Solside <span>oversettelse</span></h2>
    </div>
-   <button type="button" className="sidebar-toggle" aria-expanded={!sidebarCollapsed} aria-controls="sidebar-content"
-    aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-    title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setSidebarCollapsed(value => !value)}>
+   <button type="button" className="sidebar-toggle" data-help="sidebar-toggle" aria-expanded={!sidebarCollapsed} aria-controls="sidebar-content"
+    aria-label={sidebarCollapsed ? "Vis sidepanelet" : "Skjul sidepanelet"}
+    title={sidebarCollapsed ? "Vis sidepanelet" : "Skjul sidepanelet"} onClick={() => setSidebarCollapsed(value => !value)}>
     <span className="sidebar-toggle-icon" aria-hidden="true"/>
    </button>
   </div>
   {sidebarCollapsed && <div className="sidebar-rail-actions">
-   <button type="button" className="new sidebar-rail-action" aria-label="New article" title="New article" onClick={newArticle}><Icon name="plus"/></button>
-   <button type="button" className="sidebar-toggle sidebar-rail-action sidebar-rail-settings" aria-label="Settings" title="Settings" onClick={openSettings}><span aria-hidden="true">⚙</span></button>
+   <button type="button" className="new sidebar-rail-action" data-help="new-article" aria-label="Ny artikkel" title="Ny artikkel" onClick={newArticle}><Icon name="plus"/></button>
+   <button type="button" className="sidebar-toggle sidebar-rail-action sidebar-rail-settings" data-help="open-settings" aria-label="Innstillinger" title="Innstillinger" onClick={openSettings}><span aria-hidden="true">⚙</span></button>
   </div>}
-  <div id="sidebar-content" className="sidebar-content" hidden={sidebarCollapsed}><p className="muted">Your local translation workspace</p><button className="new" onClick={newArticle}>＋ New article</button><h4>ARTICLE LIBRARY <span>{library.length}</span></h4><input aria-label="Search library" placeholder="Search saved articles…" value={query} onChange={e => setQuery(e.target.value)}/><ArticleLibrary articles={library} activeId={project.id} draft={library.some(item=>item.id===project.id) ? undefined : project} query={query} busy={saving||deleting} onOpen={open} onDelete={targets=>{if(session.current.saving||deletingRef.current)return;setDeleteError('');setDeleteTarget(targets);}}/><button onClick={openSettings}>⚙ Settings</button><small className="local">● Local workspace</small></div></aside><main>
-  {window.desktop.isDeveloperEdition && <div className="developer-edition-banner">Developer Edition</div>}
+  <div id="sidebar-content" className="sidebar-content" hidden={sidebarCollapsed}><p className="muted">Din lokale arbeidsplass for oversettelse</p><button className="new" data-help="new-article" onClick={newArticle}>＋ Ny artikkel</button><h4>ARTIKKELBIBLIOTEK <span>{library.length}</span></h4><input data-help="library-search" aria-label="Søk i biblioteket" placeholder="Søk i lagrede artikler…" value={query} onChange={e => setQuery(e.target.value)}/><ArticleLibrary articles={library} activeId={project.id} draft={library.some(item=>item.id===project.id) ? undefined : project} query={query} busy={saving||deleting} onOpen={open} onDelete={targets=>{if(session.current.saving||deletingRef.current)return;setDeleteError('');setDeleteTarget(targets);}}/><button data-help="open-settings" onClick={openSettings}>⚙ Innstillinger</button><small className="local">● Lagres lokalt</small></div></aside><main>
+  {window.desktop.isDeveloperEdition && <div className="developer-edition-banner">Utviklerutgave</div>}
   <UpdateBanner state={update}/>
-  <header className="article-header"><h1>{project.title || "Untitled article"}</h1><span className={dirty ? 'badge dirty' : 'badge'}>{dirty ? '● Unsaved changes' : '✓ All changes saved'}</span></header><section className="url"><button className="url-toggle" onClick={()=>setUrlExpanded(!urlExpanded)} aria-expanded={urlExpanded}><Icon name={urlExpanded ? "up" : "down"}/>{urlExpanded ? "Hide article URL" : "Article URL: show"}</button>{urlExpanded && <><label htmlFor="url">ARTICLE URL</label><div><input id="url" placeholder="https://example.com/english-article" value={project.url} onChange={e => change({...project, url: e.target.value})}/><button disabled={loading} onClick={loadArticle}>Load article</button></div><small>Load a public article URL, review the preview, then accept. Nothing is saved automatically.</small></>}</section><nav><button disabled={saving} onClick={() => save()}>Save</button><button disabled={saving} onClick={() => {setSaveError('');setSaveAsOpen(true);}}>Save As</button><i/><button disabled={translating||loading||saving} onClick={()=>{const draft=prepareTranslation();setChatTranslation(draft&&{rows:draft.rows,apply:draft.applySpans});}}>Translate with ChatGPT</button><button disabled={translating||loading||saving} title={savedProvider === "DeepL" ? "Uses your DeepL API allowance" : "Uses GPT-5.4 and OpenAI API credits"} onClick={()=>translate()}>{translating ? "Translating…" : savedProvider === "DeepL" ? "Translate with DeepL" : "Translate via API"}</button><button onClick={copyBokmal}>Copy formatted Bokmål</button><span>Manual saving only</span></nav>{translationError&&<div className="extraction-error" role="alert"><strong>Translation status</strong><p>{translationError}</p></div>}{deleteError&&!deleteTarget&&<div className="extraction-error" role="alert"><strong>Article deletion</strong><p>{deleteError}</p></div>}{saveError&&!saveAsOpen&&<div className="extraction-error" role="alert"><strong>Save status</strong><p>{saveError}</p></div>}{extractionError&&<div className="extraction-error" role="alert"><strong>Article extraction failed</strong><p>{extractionError}</p><small>Check the URL and your connection. Access restrictions will not be bypassed.</small><button disabled={loading} onClick={loadArticle}>Retry extraction</button></div>}<div className="columns"><h3>English original <small>EN · Source</small></h3><h3>Norwegian translation <small>NB · Editable</small></h3></div><div className="article-workspace-shell" aria-busy={loading}><div className="editor-container" inert={loading}><ArticleEditor blocks={blocks} sessionKey={String(session.current.generation)} onEdit={changeBlock} onAdd={addBlock}/></div>{loading&&<ExtractionLoading cancelling={cancelling} onCancel={cancelExtraction}/>}</div><footer>{message}<span>{project.paragraphs.length} aligned paragraph{project.paragraphs.length === 1 ? '' : 's'}</span></footer></main>{deleteTarget&&<DeleteArticleDialog title={deleteTarget[0].title} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={session.current.project.title+' (copy)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}{preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Settings" className="modal"><h2>Settings</h2>
-   <label>Appearance
-    <select value={theme} onChange={event => setTheme(event.target.value === "dark" ? "dark" : "light")}>
-     <option value="light">Light</option>
-     <option value="dark">Dark</option>
+  <header className="article-header"><h1>{displayTitle(project.title)}</h1><span className={dirty ? 'badge dirty' : 'badge'} data-help="save-status">{dirty ? '● Ulagrede endringer' : '✓ Alle endringer er lagret'}</span><DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/></header><section className="url"><button className="url-toggle" data-help="url-toggle" onClick={()=>setUrlExpanded(!urlExpanded)} aria-expanded={urlExpanded}><Icon name={urlExpanded ? "up" : "down"}/>{urlExpanded ? "Skjul nettadressen" : "Vis nettadressen"}</button>{urlExpanded && <><label htmlFor="url">ARTIKKELENS NETTADRESSE</label><div><input id="url" data-help="article-url" placeholder="https://example.com/english-article" value={project.url} onChange={e => change({...project, url: e.target.value})}/><button data-help="load-article" disabled={loading} onClick={loadArticle}>Last inn artikkel</button></div><small>Lim inn nettadressen til en åpen artikkel, se gjennom forhåndsvisningen og godta den. Ingenting lagres automatisk.</small></>}</section><nav><button data-help="article-save" disabled={saving} onClick={() => save()}>Lagre</button><button data-help="article-save-as" disabled={saving} onClick={() => {setSaveError('');setSaveAsOpen(true);}}>Lagre som</button><i/><button disabled={translating||loading||saving} onClick={()=>{const draft=prepareTranslation();setChatTranslation(draft&&{rows:draft.rows,apply:draft.applySpans});}} data-help="ai-chat">AI Chat</button><button className="deepl-primary" data-help="deepl-translate" disabled={translating||loading||saving} title="Oversetter alle tomme norske felt med DeepL" onClick={()=>void translate()}>{translating ? "Oversetter …" : "Oversett med DeepL"}</button><AITranslateMenu services={aiServices} disabled={translating||loading||saving} onPick={id=>void translate(id)}/><button data-help="copy-bokmal" onClick={copyBokmal}>Kopier formatert bokmål</button><span>Lagres bare når du trykker Lagre</span></nav>{translationError&&<div className="extraction-error" role="alert"><strong>Oversettelse</strong><p>{translationError}</p></div>}{deleteError&&!deleteTarget&&<div className="extraction-error" role="alert"><strong>Sletting</strong><p>{deleteError}</p></div>}{saveError&&!saveAsOpen&&<div className="extraction-error" role="alert"><strong>Lagring</strong><p>{saveError}</p></div>}{extractionError&&<div className="extraction-error" role="alert"><strong>Kunne ikke hente artikkelen</strong><p>{extractionError}</p><small>Sjekk nettadressen og nettforbindelsen. Solside omgår ikke tilgangssperrer.</small><button data-help="retry-extraction" disabled={loading} onClick={loadArticle}>Prøv å hente på nytt</button></div>}<div className="columns"><h3>Original (engelsk) <small>EN · Kilde</small></h3><h3>Norsk oversettelse <small>NB · Redigerbar</small></h3></div><div className="article-workspace-shell" aria-busy={loading}><div className="editor-container" inert={loading}><ArticleEditor blocks={blocks} sessionKey={String(session.current.generation)} onEdit={changeBlock} onAdd={addBlock}/></div>{loading&&<ExtractionLoading cancelling={cancelling} onCancel={cancelExtraction}/>}</div><footer>{message}<span>{project.paragraphs.length} avsnitt</span></footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}{preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Innstillinger" className="modal"><div className="modal-title"><h2>Innstillinger</h2></div>
+   <label>Utseende
+    <select data-help="theme-select" value={theme} onChange={event => setTheme(event.target.value === "dark" ? "dark" : "light")}>
+     <option value="light">Lyst</option>
+     <option value="dark">Mørkt</option>
     </select>
    </label>
    <UpdateSettings state={update}/>
-   <h3 className="settings-section-title">Translation provider</h3><p>Credentials are encrypted by Windows and kept outside your projects. Choose OpenAI or DeepL for direct translation. Translate with ChatGPT works without an API key.</p><label>Provider<select value={provider} onChange={e => {setProvider(e.target.value);setKey("");}}><option>OpenAI</option><option>DeepL</option><option>Anthropic</option><option>Local provider</option></select></label><label>API key<input type="password" autoComplete="off" value={key} placeholder={configuredProviders.includes(provider) ? 'Key stored · leave blank to keep' : 'Enter API key'} onChange={e => setKey(e.target.value)}/></label><div className="actions"><button onClick={() => {setKey(''); showSettings(false);}}>Cancel</button><button className="new" onClick={async () => {try {await window.desktop.configure(provider, key); const saved=await window.desktop.settings();setSavedProvider(saved.provider);setConfiguredProviders(saved.configuredProviders ?? []); setKey(''); showSettings(false); setMessage('Settings saved securely');} catch(error) {setMessage(String(error));}}}>Save settings</button></div></section></div>}</div>;
+   <h3 className="settings-section-title">DeepL</h3><p>DeepL er hovedmetoden for oversettelse. Nøkkelen lagres kryptert av Windows, utenfor prosjektene dine.</p><DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/><div className="actions settings-deepl"><button type="button" className="new" data-help="deepl-guide-open" onClick={() => setGuideOpen(true)}>Slik kobler du til DeepL</button><button type="button" data-help="deepl-remove-key" disabled={removingDeepL} onClick={askRemoveDeepLKey}>Fjern nøkkel</button></div>{deepLNote && <small role="status">{deepLNote}</small>}
+   <AIServicesSettings onChanged={loadAIServices}/>
+   <div className="actions modal-footer"><button type="button" className="new" data-help="settings-close" onClick={() => { setDeepLNote(''); showSettings(false); }}>Lukk</button></div></section></div>}</div>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

@@ -26,16 +26,17 @@ main > nav { flex-wrap: wrap; }
 .context-headline [role="alert"] { color: #983b32; }
 .context-headline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.article-editor.deepl-split { display: grid; padding: 0; overflow: hidden; scrollbar-gutter: auto; }
-.deepl-split > .article-rows { overflow-y: scroll; min-height: 0; }
-.deepl-split .aligned-row:not(.deepl-active-row),
-.deepl-split .editor-factbox:not(:has(.deepl-active-row)) { display: none; }
-.deepl-split .editor-factbox:has(.deepl-active-row) { display: contents; }
+.article-editor.deepl-open { display: grid; padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+main:has(.article-editor.deepl-open) > :is(.article-header, .url, nav) { display: none; }
+.deepl-open > .article-rows { overflow-y: scroll; min-height: 0; }
+.deepl-open .aligned-row:not(.deepl-active-row),
+.deepl-open .editor-factbox:not(:has(.deepl-active-row)) { display: none; }
+.deepl-open .editor-factbox:has(.deepl-active-row) { display: contents; }
 .deepl-split-divider { position: relative; display: grid; place-items: center; cursor: row-resize; touch-action: none; background: #e9eef2; }
 .deepl-split-divider::after { content: ''; width: 38px; height: 3px; border-radius: 3px; background: #789087; }
-.deepl-split > .deepl-row-panel { display: flex; flex-direction: column; min-height: 0; border-radius: 0; }
-.deepl-split .deepl-row-toolbar { flex: 0 0 auto; }
-.deepl-split .deepl-row-surface { flex: 1; min-height: 0; height: auto; }
+.deepl-open > .deepl-row-panel { display: flex; flex-direction: column; min-height: 0; border-radius: 0; }
+.deepl-open .deepl-row-toolbar { flex: 0 0 auto; }
+.deepl-open .deepl-row-surface { flex: 1; min-height: 0; height: auto; }
 
 button.deepl-action-bar { display: block; width: 100%; min-height: 38px; padding: 7px 14px; text-align: center; border: 0; border-radius: 0; border-top: 1px solid #d3e4dc; color: #245b4b; background: #edf5f1; font: 600 13px Segoe UI, Arial, sans-serif; transition: background-color 160ms ease, box-shadow 160ms ease; }
 button.deepl-action-bar:hover, button.deepl-action-bar:focus-visible { background: #dceee5; box-shadow: inset 0 -3px #408570; }
@@ -195,3 +196,71 @@ button.deepl-row-trigger { display: none; grid-column: 1 / -1; }
 [data-theme="dark"] .extraction-loading { background: rgb(20 26 28 / 78%); }
 [data-theme="dark"] .delete-action { color: #ffb5a4; }
 [data-theme="dark"] .context-headline [role="alert"] { color: #ffb5a4; }
+
+/* Task 4: DeepL connection guide */
+.deepl-guide{width:min(900px,94vw);max-height:92vh;overflow:auto}
+.deepl-guide-count{margin:0 0 12px}
+.deepl-guide-step{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+.deepl-guide-step img{width:100%;height:auto;border:1px solid #dce4dc;border-radius:8px;background:#f3f6f3}
+.deepl-guide-text h3{margin:0 0 8px}
+.deepl-guide-key{margin-top:16px}.deepl-guide-key input{width:100%;box-sizing:border-box}
+.deepl-guide .deepl-guide-ok{color:#1f6b4a;background:#e8f5ee;padding:10px;border-radius:6px}
+.deepl-guide-nav{display:flex;gap:8px;align-items:center}.deepl-guide-spacer{flex:1}
+@media(max-width:700px){.deepl-guide-step{grid-template-columns:1fr}}
+[data-theme="dark"] .deepl-guide-step img{border-color:var(--dark-border)}
+[data-theme="dark"] .deepl-guide .deepl-guide-ok{color:var(--dark-accent);background:var(--dark-raised)}
+[data-theme="dark"] .deepl-guide .save-dialog-error{color:#ffb5a4;background:var(--dark-raised)}
+
+/* Task 1: DeepL usage meter */
+button.deepl-usage-meter { display: block; width: 100%; text-align: left; padding: 7px 10px; font-size: 11px; line-height: 1.4; color: #4f6a60; background: #f3f7f5; border: 1px solid #d8e4df; border-radius: 6px; }
+.deepl-usage-meter.is-problem { color: #8c3e22; background: #fff4ea; border-color: #ecc9b3; }
+.deepl-usage-bar { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: #d8e4df; overflow: hidden; }
+.deepl-usage-bar > span { display: block; height: 100%; background: #47887d; }
+.deepl-usage-meter.is-warning { background: #fff6dd; border-color: #e6cf8d; color: #7a5a12; }
+.deepl-usage-meter.is-warning .deepl-usage-bar > span { background: #c99a1b; }
+.deepl-usage-meter.is-danger { background: #fdebe6; border-color: #e3a898; color: #8c2f1c; }
+.deepl-usage-meter.is-danger .deepl-usage-bar > span { background: #b8402b; }
+[data-theme="dark"] button.deepl-usage-meter { color: var(--dark-muted); background: var(--dark-surface); border-color: var(--dark-border); }
+[data-theme="dark"] .deepl-usage-bar { background: var(--dark-raised); }
+[data-theme="dark"] .deepl-usage-bar > span { background: var(--dark-accent); }
+[data-theme="dark"] .deepl-usage-meter.is-problem { color: #ffb5a4; background: #3a2520; border-color: #6b3c30; }
+[data-theme="dark"] .deepl-usage-meter.is-warning { color: #f0d58a; background: #3a3220; border-color: #6b5a30; }
+[data-theme="dark"] .deepl-usage-meter.is-warning .deepl-usage-bar > span { background: #e0b840; }
+[data-theme="dark"] .deepl-usage-meter.is-danger { color: #ffb5a4; background: #3d2220; border-color: #7a3a30; }
+[data-theme="dark"] .deepl-usage-meter.is-danger .deepl-usage-bar > span { background: #e0705a; }
+
+/* Task 2: other AI services */
+.ai-services p { margin: 4px 0 12px; }
+.ai-service { border: 1px solid #e1e6ed; border-radius: 8px; margin: 8px 0; }
+.ai-service summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; list-style: none; font-weight: 600; }
+.ai-service summary::-webkit-details-marker { display: none; }
+.ai-service summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+.ai-service[open] summary::before { transform: rotate(45deg); }
+.ai-service summary:focus-visible { outline: 2px solid #2f6f5e; outline-offset: 2px; border-radius: 8px; }
+.ai-service-name { flex: 1; }
+.ai-service-state { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: #eef1f5; color: #6b7886; }
+.ai-service-state.is-on { background: #e3f1ea; color: #2f6f5e; }
+.ai-service-body { padding: 0 12px 4px; border-top: 1px solid #e1e6ed; }
+.ai-service label { margin: 10px 0; }
+.ai-service small { display: block; color: #6b7886; }
+.ai-service .ai-service-problem { color: #9b3d25; }
+.ai-service .actions { margin: 8px 0; }
+.ai-translate-menu { position: relative; display: inline-block; }
+.ai-translate-menu [role="menu"] { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 100%; margin-top: 4px; display: flex; flex-direction: column; background: white; border: 1px solid #dce2e9; border-radius: 6px; box-shadow: 0 8px 24px #0002; padding: 4px; }
+.ai-translate-menu [role="menu"] button { border: 0; text-align: left; white-space: nowrap; }
+[data-theme="dark"] .ai-service { border-color: var(--dark-border); }
+[data-theme="dark"] .ai-service small { color: var(--dark-muted); }
+[data-theme="dark"] .ai-service-body { border-color: var(--dark-border); }
+[data-theme="dark"] .ai-service-state { background: #ffffff14; color: var(--dark-muted); }
+[data-theme="dark"] .ai-service-state.is-on { background: #2f6f5e40; color: #9fd8c2; }
+[data-theme="dark"] .ai-service .ai-service-problem { color: #ffb5a4; }
+[data-theme="dark"] .ai-translate-menu [role="menu"] { background: var(--dark-raised); border-color: var(--dark-border); }
+/* Integration: settings dialog scrolls; compact DeepL meter beside the title */
+.modal { max-height: calc(100vh - 40px); overflow-y: auto; }
+.settings-deepl { justify-content: flex-start; margin: 8px 0 18px; }
+.article-header h1 { flex: 1 1 auto; }
+.article-header button.deepl-usage-meter { flex: 0 1 300px; width: auto; min-width: 200px; margin-left: auto; }
+.modal-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal .deepl-usage-meter { margin: 0 0 10px; }
+.modal > .modal-footer { position: sticky; bottom: -30px; margin: 16px -30px -30px; padding: 14px 30px; background: inherit; border-top: 1px solid #e1e6ed; border-radius: 0 0 12px 12px; z-index: 1; }
+[data-theme="dark"] .modal > .modal-footer { border-color: var(--dark-border); }

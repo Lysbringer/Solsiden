@@ -38,12 +38,12 @@ const describe = (error: unknown) => {
  const text = error instanceof Error ? error.message : String(error);
  // Keep messages short and readable; full details go to the log.
  const first = text.split('\n')[0].trim();
- if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|net::ERR_INTERNET_DISCONNECTED|net::ERR_NAME_NOT_RESOLVED|net::ERR_NETWORK/i.test(text)) return 'Could not reach the update server. Check your internet connection.';
- if (/ENOSPC/i.test(text)) return 'Not enough disk space to download the update.';
- if (/sha512 checksum mismatch|checksum/i.test(text)) return 'The downloaded update failed its integrity check and was discarded.';
- if (/EACCES|EPERM/i.test(text)) return 'Windows denied access while preparing the update.';
- if (/\b404\b|latest\.yml/i.test(text)) return 'Update information is not available right now.';
- return first.length > 200 ? `${first.slice(0, 200)}…` : first || 'Unknown update error.';
+ if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|net::ERR_INTERNET_DISCONNECTED|net::ERR_NAME_NOT_RESOLVED|net::ERR_NETWORK/i.test(text)) return 'Fikk ikke kontakt med oppdateringsserveren. Sjekk nettforbindelsen.';
+ if (/ENOSPC/i.test(text)) return 'Det er ikke nok diskplass til å laste ned oppdateringen.';
+ if (/sha512 checksum mismatch|checksum/i.test(text)) return 'Den nedlastede oppdateringen besto ikke integritetskontrollen og ble forkastet.';
+ if (/EACCES|EPERM/i.test(text)) return 'Windows nektet tilgang da oppdateringen skulle klargjøres.';
+ if (/\b404\b|latest\.yml/i.test(text)) return 'Informasjon om oppdateringer er ikke tilgjengelig akkurat nå.';
+ return first.length > 200 ? `${first.slice(0, 200)}…` : first || 'Ukjent feil ved oppdatering.';
 };
 
 export class UpdateController {

@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Inline } from './project';
-import { normalizeProject, flattenBlocks } from './project';
+import { normalizeProject, flattenBlocks, UNTITLED_TITLE } from './project';
 import type { Project } from './types';
 export function toRichDocument(spans: Inline[]): JSONContent {
  return {type:'doc',content:[{type:'paragraph',content:spans.flatMap(span=>{
@@ -33,6 +33,6 @@ export function editBlock(project:Project,id:string,side:'original'|'translation
  const plain=text.map(s=>s.text).join('');const paragraph=next.paragraphs.find(p=>p.id===id);
  if(paragraph)paragraph[side]=plain;
  else if(block.kind!=='image')next.paragraphs.push({id,original:side==='original'?plain:block.original.text.map(s=>s.text).join(''),translation:side==='translation'?plain:block.translation.text.map(s=>s.text).join('')});
- if(block.kind==='headline'&&side==='original')next.title=plain||'Untitled article';
+ if(block.kind==='headline'&&side==='original')next.title=plain||UNTITLED_TITLE;
  return next;
 }

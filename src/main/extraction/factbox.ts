@@ -44,7 +44,7 @@ export function factBlock(fact:CapturedFact,inline:(node:Node)=>Inline[],url:str
   for(const child of Array.from(el.childNodes)){
    if(child.nodeType===1&&(child as Element).matches('div,section,aside,p,h1,h2,h3,h4,h5,h6,ul,ol,li,cite,table,figure')){flush();walk(child as Element);}else pending.push(...inline(child));
   }flush();
-  if(el.matches('table,figure'))warnings.push('A fact-box component was retained as text; review its layout.');
+  if(el.matches('table,figure'))warnings.push('En del av faktaboksen ble beholdt som tekst. Sjekk oppsettet.');
  };
  walk(fact.element);
  const id=createHash('sha256').update(url+fact.id+fact.order).digest('hex').slice(0,24);

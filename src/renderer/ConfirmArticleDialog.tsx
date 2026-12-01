@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 
-export function ConfirmArticleDialog({ title, detail, action, onConfirm, onCancel }: {
+export function ConfirmArticleDialog({ title, detail, action, actionHelp = 'confirm-action', cancelHelp = 'confirm-cancel', onConfirm, onCancel }: {
  title: string;
  detail: string;
  action: string;
+ actionHelp?: string;
+ cancelHelp?: string;
  onConfirm: () => void;
  onCancel: () => void;
 }) {
@@ -18,8 +20,8 @@ export function ConfirmArticleDialog({ title, detail, action, onConfirm, onCance
   <h2 id="confirm-article-title">{title}</h2>
   <p>{detail}</p>
   <div className="actions">
-   <button type="button" autoFocus onClick={onCancel}>Cancel</button>
-   <button type="button" className="new" onClick={onConfirm}>{action}</button>
+   <button type="button" autoFocus data-help={cancelHelp} onClick={onCancel}>Avbryt</button>
+   <button type="button" className="new" data-help={actionHelp} onClick={onConfirm}>{action}</button>
   </div>
  </dialog>;
 }

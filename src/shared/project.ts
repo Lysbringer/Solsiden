@@ -1,4 +1,8 @@
 import type { Project } from './types';
+/** Title of a new, unnamed article. Older projects may still carry the English 'Untitled article'. */
+export const UNTITLED_TITLE = 'Artikkel uten tittel';
+export const isUntitled = (title: string) => title === UNTITLED_TITLE || title === 'Untitled article';
+export const displayTitle = (title: string) => !title || isUntitled(title) ? UNTITLED_TITLE : title;
 export type Inline = { text: string; marks?: ('bold' | 'italic' | 'underline' | 'code')[]; href?: string };
 export type BlockContent = { text: Inline[]; image?: { src: string; alt: string }; caption?: Inline[] };
 export interface ContentBlock { children?: ContentBlock[]; factRole?: 'label' | 'title' | 'source' | 'list-item'; listStyle?: 'ordered' | 'unordered'; ordinal?: number; id: string; kind: 'factbox' | 'headline' | 'lead' | 'introduction' | 'paragraph' | 'subheading' | 'image' | 'caption'; original: BlockContent; translation: BlockContent }
@@ -49,7 +53,7 @@ export class EditorSession {
   this.edit(next); return true;
  }
  async save(write: (p: Project) => Promise<Project>, copyId?: string, title = this.project.title) {
-  if (this.saving) throw new Error('A save is already in progress.');
+  if (this.saving) throw new Error('Lagring pågår allerede.');
   this.saving = true;
   const revision = this.revision, generation = this.generation;
   const snapshot = structuredClone({...this.project, id:copyId ?? this.project.id, title});

@@ -15,5 +15,5 @@ test('group children edit independently and schema 3 remains compatible',()=>{
 });
 
 test('unclassified editorial notes warn instead of disappearing silently',()=>{
- const base=fs.readFileSync(path.join(__dirname,'fixtures/article.html'),'utf8');const result=parseArticle(base.replace('</article>','<aside role="note"><h2>Editorial detail</h2><p>Some context without a reliable source signal.</p></aside></article>'),'https://example.com');assert(result.warnings.some(w=>w.includes('could not be classified')));
+ const base=fs.readFileSync(path.join(__dirname,'fixtures/article.html'),'utf8');const result=parseArticle(base.replace('</article>','<aside role="note"><h2>Editorial detail</h2><p>Some context without a reliable source signal.</p></aside></article>'),'https://example.com');assert(result.warnings.some(w=>w.includes('kunne ikke plasseres trygt')));
 });

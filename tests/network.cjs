@@ -28,13 +28,13 @@ test('real HTTP downloader and production Chromium interception: redirects, cook
  });
  try{
   assert((await previewImage('http://fixture.example/image')).startsWith('data:image/png;base64,'));
-  await assert.rejects(previewImage('http://fixture.example/svg'),/Unsupported image/);
+  await assert.rejects(previewImage('http://fixture.example/svg'),/Bildeformatet støttes ikke/);
   const direct=await extractArticle('http://fixture.example/article');assert.equal(direct.method,'http');assert(direct.blocks.length>4);
   const redirected=await renderArticle('http://fixture.example/redirect');assert.equal(redirected.url,'http://fixture.example/cookie');assert(redirected.html.includes('Coastal research'));
   const fallback=await extractArticle('http://fixture.example/shell');assert.equal(fallback.method,'browser');assert(fallback.blocks.length>4);
-  await assert.rejects(renderArticle('http://fixture.example/denied'),/Browser navigation failed:.*HTTP 403/);
-  await assert.rejects(download('http://fixture.example/private'),/private network/);
-  await assert.rejects(renderArticle('http://fixture.example/private'),/private network/);
+  await assert.rejects(renderArticle('http://fixture.example/denied'),/Nettleseren kunne ikke åpne siden:.*HTTP 403/);
+  await assert.rejects(download('http://fixture.example/private'),/private nettverksadresser/);
+  await assert.rejects(renderArticle('http://fixture.example/private'),/private nettverksadresser/);
   await assert.rejects(download('http://fixture.example/huge'),/5 MB/);
  }finally{requestMock.mock.restore();lookupMock.mock.restore();await new Promise(resolve=>server.close(resolve));}
 });

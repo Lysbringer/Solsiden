@@ -93,7 +93,7 @@ test('offline check reports a readable error and automatic checks back off, then
  await tick(); await tick();
  assert.equal(c.current.status, 'error');
  assert.equal(c.current.failed, 'check');
- assert.match(c.current.error, /internet connection/);
+ assert.match(c.current.error, /nettforbindelsen/);
  assert.equal(clock.timers[0].ms, 10);
  await clock.fire();
  updater.finishCheck.reject(new Error('ETIMEDOUT'));
@@ -114,7 +114,7 @@ test('failed download can be retried and keeps the offered version', async () =>
  updater.finishDownload.reject(new Error('sha512 checksum mismatch, expected abc'));
  const failed = await dl;
  assert.deepEqual([failed.status, failed.failed, failed.version], ['error', 'download', '2.0.0']);
- assert.match(failed.error, /integrity check/);
+ assert.match(failed.error, /integritetskontrollen/);
  const retry = c.download();
  assert.equal(updater.downloads, 2);
  updater.emit('update-downloaded', { version: '2.0.0' }); updater.finishDownload.resolve([]);

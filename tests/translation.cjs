@@ -27,10 +27,10 @@ test('requests Bokmål translation and returns aligned spans', async () => {
 
 test('rejects misaligned, truncated and rejected translations', async () => {
  const source = [['A ', 'headline']];
- await assert.rejects(translateToBokmal(source, 'test', async () => completion([['Overskrift']])), /misaligned/);
- await assert.rejects(translateToBokmal(source, 'test', async () => completion([['', '']])), /misaligned/);
- await assert.rejects(translateToBokmal(source, 'test', async () => completion([['En ', 'overskrift']], 'length')), /incomplete/);
- await assert.rejects(translateToBokmal(source, 'test', async () => new Response(null, { status: 401 })), /API key/);
+ await assert.rejects(translateToBokmal(source, 'test', async () => completion([['Overskrift']])), /feil rekkefølge/);
+ await assert.rejects(translateToBokmal(source, 'test', async () => completion([['', '']])), /feil rekkefølge/);
+ await assert.rejects(translateToBokmal(source, 'test', async () => completion([['En ', 'overskrift']], 'length')), /ufullstendig/);
+ await assert.rejects(translateToBokmal(source, 'test', async () => new Response(null, { status: 401 })), /avviste nøkkelen/);
 });
 
 test('allows an empty formatting span when the translated block has text', async () => {

@@ -28,10 +28,10 @@ test('DeepL batches articles and reports lost links and exhausted allowances', a
  });
  assert.equal(rows.length, 26);
  assert.deepEqual(sizes, [25, 1]);
- await assert.rejects(translateWithDeepL(sample, 'test', async () => new Response(null, { status: 456 })), /allowance is exhausted/);
+ await assert.rejects(translateWithDeepL(sample, 'test', async () => new Response(null, { status: 456 })), /brukt opp/);
  await assert.rejects(translateWithDeepL([[{ text: 'Link', href: 'https://example.org' }]], 'test',
   async () => Response.json({ translations: [{ text: '<p><a href="https://untrusted.example/">Lenke</a></p>' }] })
- ), /lost an article link/);
+ ), /mistet en lenke/);
 });
 
 test('DeepL sends the headline as the only translation target and the article separately as context', async () => {

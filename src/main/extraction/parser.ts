@@ -3,7 +3,7 @@ import { captureFacts, factBlock } from './factbox';
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
 import { createHash } from 'node:crypto';
-import type { ContentBlock, Inline } from '../../shared/project';
+import { UNTITLED_TITLE, type ContentBlock, type Inline } from '../../shared/project';
 import type { ExtractedArticle } from '../../shared/future-services';
 export function safeURL(value: string, base: string) { try { const u=new URL(value,base); return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password ? u.href : undefined; } catch { return undefined; } }
 export function parseArticle(html:string,url:string): ExtractedArticle {
@@ -18,10 +18,10 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
  for(const fact of facts){const original=source.querySelector('[data-bd-order="'+fact.order+'"]');if(original){const marker=source.createElement('p');marker.setAttribute('data-bd-order',String(fact.order));marker.setAttribute('data-bd-fact',fact.id);marker.textContent='BOKMAL_FACT_'+fact.id;original.replaceWith(marker);}}
  const warnings:string[]=[];
  for(const note of Array.from(source.querySelectorAll('article [role="note"], article [data-component="factbox"], article .factbox, article .fact-box'))) {
-  if(note.textContent?.trim()&&!note.closest('nav,.advertisement,.related-articles'))warnings.push('An editorial note could not be classified safely and was not imported; review the source article.');
+  if(note.textContent?.trim()&&!note.closest('nav,.advertisement,.related-articles'))warnings.push('En redaksjonell merknad kunne ikke plasseres trygt og ble ikke tatt med. Sjekk originalartikkelen.');
  }
 
- if (source.querySelector('[class*="paywall"], [id*="paywall"], [class*="subscription-required"]') || /"isAccessibleForFree"\s*:\s*(?:false|"false")/.test(html)) throw Error('This page indicates restricted access. Open a publicly accessible article.');
+ if (source.querySelector('[class*="paywall"], [id*="paywall"], [class*="subscription-required"]') || /"isAccessibleForFree"\s*:\s*(?:false|"false")/.test(html)) throw Error('Siden har begrenset tilgang. Åpne en artikkel som er fritt tilgjengelig.');
  if(new URL(url).hostname.endsWith('epochtimes.se'))for(const heading of Array.from(source.querySelectorAll('h2')))if(heading.textContent?.trim().startsWith('Kvalitetsjournalistik')&&heading.parentElement?.classList.contains('print:hidden'))heading.parentElement.remove();
  // Capture visible standfirsts before Readability discards the article header.
  const headline=source.querySelector('h1');
@@ -47,7 +47,7 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
   }
  }
  const article=new Readability(source,{charThreshold:100}).parse();
- if(!article?.content) throw Error('No readable article was found.');
+ if(!article?.content) throw Error('Fant ingen lesbar artikkel på siden.');
  const contentDom=new JSDOM(article.content);
  const content=contentDom.window.document;
  const blocks:ContentBlock[]=[];const positions=new Map<string,number>();let currentOrder=-1;
@@ -60,7 +60,7 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
   return Array.from(el.childNodes).flatMap(n=>inline(n,mark?[...marks,mark]:marks,tag==='a'?safeURL(el.getAttribute('href')??'',url):href));
  };
  const add=(kind:ContentBlock['kind'],text:Inline[],image?:{src:string;alt:string})=>{const original={text,...(image?{image}:{})};const id=createHash('sha256').update(JSON.stringify([url,blocks.length,kind,original])).digest('hex').slice(0,24);blocks.push({id,kind,original,translation:{text:[]}});positions.set(id,currentOrder);};
- add('headline',[{text:article.title||'Untitled article'}]);
+ add('headline',[{text:article.title||UNTITLED_TITLE}]);
  const leadText=lead?.textContent?.trim();
  if(lead&&leadText)add('lead',inline(lead));
  if(hero&&!content.querySelector('figure[data-testid="top-media"]'))content.body.prepend(content.importNode(hero,true));
@@ -93,11 +93,11 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
   if(handled.has(fact.id))continue;handled.add(fact.id);
   const parsed=factBlock(fact,inline,url);const next=blocks.findIndex(b=>(positions.get(b.id)??-1)>fact.order);
   const hasPrevious=blocks.some(b=>(positions.get(b.id)??-1)>=0&&(positions.get(b.id)??-1)<fact.order);
-  if(next<0&&!hasPrevious)throw Error('An editorial fact box could not be positioned safely. Review the source article.');
+  if(next<0&&!hasPrevious)throw Error('En faktaboks kunne ikke plasseres trygt. Sjekk originalartikkelen.');
   blocks.splice(next<0?blocks.length:next,0,parsed.block);warnings.push(...parsed.warnings);
  }
  contentDom.window.close();
- return {title:article.title||'Untitled article',url,blocks,method:'http',warnings};
+ return {title:article.title||UNTITLED_TITLE,url,blocks,method:'http',warnings};
  } finally { dom.window.close(); }
 }
 export function incomplete(article:ExtractedArticle) {return article.blocks.filter(b=>b.kind==='paragraph'||b.kind==='introduction').reduce((n,b)=>n+b.original.text.map(s=>s.text).join('').length,0)<300;}
@@ -107,8 +107,8 @@ export async function extractWithFallback(url:string,load:()=>Promise<string | {
  try{first=parse(await load());}catch(error){directError=error;if(/restricted access|HTTP \d{3}|private network|public HTTP/.test(String(error)))throw error;}
  if(first&&!incomplete(first))return first;
  let result:ExtractedArticle;
- try{result=parse(await render());}catch(error){throw Error(`Direct extraction: ${directError ? (directError as Error).message : 'readable content was shorter than 300 characters'}. Browser fallback: ${(error as Error).message}`);}
+ try{result=parse(await render());}catch(error){throw Error(`Direkte henting: ${directError ? (directError as Error).message : 'den lesbare teksten var kortere enn 300 tegn'}. Henting med nettleser: ${(error as Error).message}`);}
  result.method='browser';
- if(incomplete(result))result.warnings.push('The article may be short or incomplete. Review the extracted content before accepting.');
+ if(incomplete(result))result.warnings.push('Artikkelen kan være kort eller ufullstendig. Se gjennom innholdet før du godtar det.');
  return result;
 }
