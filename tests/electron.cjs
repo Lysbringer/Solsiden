@@ -261,13 +261,16 @@ test('Windows Electron translation fills the draft and preserves existing edits'
   await translationPreview.getByRole('button', { name: 'Erstatt norsk tekst' }).click();
   await translator.waitFor({ state: 'detached' });
   assert.equal(await newTranslation.innerText(), 'Revidert norsk tekst.');
-  await page.getByRole('button', { name: 'Kopier formatert bokmål' }).click();
-  await page.getByText('Formatert bokmål er kopiert til utklippstavlen.').waitFor();
+  await page.getByRole('button', { name: 'Ferdig artikkel' }).click();
+  const finished = page.getByRole('dialog', { name: 'Ferdig artikkel' });
+  await finished.getByRole('button', { name: 'Kopier', exact: true }).click();
+  await finished.getByText('Kopiert til utklippstavlen.').waitFor();
   const copied = await app.evaluate(() => globalThis.copiedBokmal);
   assert(copied.html.includes('<h1>En kontekstuell overskrift</h1>'));
   assert(copied.html.includes('<p>Revidert norsk tekst.</p>'));
   assert(copied.text.includes('Revidert norsk tekst.'));
   assert(!copied.text.includes('A new block'));
+  await finished.getByRole('button', { name: 'Lukk' }).click();
   const sidebar = page.getByRole('complementary', { name: 'Sidepanel' });
   const search = sidebar.getByRole('textbox', { name: 'Søk i biblioteket' });
   await search.fill('Saved search');

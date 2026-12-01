@@ -7,7 +7,8 @@ import { AI_SERVICES } from './ai-providers';
 import { ExtractionRunner } from './extraction/runner';
 import { ProjectStore } from './project-store';
 import { suggestDeepLHeadline, translateWithDeepL } from './deepl';
-import { formattedBokmal } from '../shared/formatted-bokmal';
+import { createFinishedExport } from './finished-export';
+import { FinishedPictures } from './finished-pictures';
 import { UpdateController } from './update-controller';
 import { isDeepLPageUrl } from './deepl-links';
 import { createSettingsStore, SettingsKeyError, type SettingsStore } from './settings-store';
@@ -99,26 +100,38 @@ else app.whenReady().then(async () => {
   return extractionRunner.run(url,requestId);
  });
  ipcMain.handle('article:cancel', (event,requestId)=>{trusted(event);if(typeof requestId!=='string')throw Error('Ugyldig forespørsel om henting.');extractionRunner.cancel(requestId);});
+ // Downloads one picture in a utility process through the restricted downloader;
+ // resolves to a signature-checked data: URL.
+ const runImageWorker=(url:string)=>new Promise<string>((resolve,reject)=>{
+  const worker=utilityProcess.fork(path.join(__dirname,'extraction/worker.js'),[url,'image'],{stdio:'pipe',execArgv:[]});
+  const timer=setTimeout(()=>{worker.kill();reject(Error('Det tok for lang tid å laste inn bildet.'));},20000);
+  worker.once('message',message=>{clearTimeout(timer);worker.kill();message.error?reject(Error(message.error)):resolve(message.result);});
+  worker.once('exit',()=>{clearTimeout(timer);reject(Error('Innlastingen av bildet stoppet.'));});
+ });
  let imageLoading=false;
  ipcMain.handle('article:image', async(event,url)=>{
   trusted(event);if(imageLoading)throw Error('Et bilde lastes allerede inn.');
   if(typeof url!=='string'||url.length>4096)throw Error('Ugyldig bildeadresse.');
   imageLoading=true;
-  try{return await new Promise((resolve,reject)=>{
-   const worker=utilityProcess.fork(path.join(__dirname,'extraction/worker.js'),[url,'image'],{stdio:'pipe',execArgv:[]});
-   const timer=setTimeout(()=>{worker.kill();reject(Error('Det tok for lang tid å laste inn bildet.'));},20000);
-   worker.once('message',message=>{clearTimeout(timer);worker.kill();message.error?reject(Error(message.error)):resolve(message.result);});
-   worker.once('exit',()=>{clearTimeout(timer);reject(Error('Innlastingen av bildet stoppet.'));});
-  });}finally{imageLoading=false;}
+  try{return await runImageWorker(url);}finally{imageLoading=false;}
  });
+ // «Ferdig artikkel»: preview pictures, Kopier and Lagre som Word.
+ const finished=createFinishedExport({
+  pictures:new FinishedPictures(runImageWorker),
+  // Looked up at call time: tests/electron.cjs replaces clipboard.write.
+  writeClipboard:data=>clipboard.write(data),
+  showSaveDialog:async defaultPath=>{const result=await dialog.showSaveDialog(win,{title:'Lagre som Word',defaultPath,filters:[{name:'Word-dokument',extensions:['docx']}]});return result.canceled?undefined:result.filePath;},
+  documentsFolder:app.getPath('documents'),
+ });
+ ipcMain.handle('finished:pictures',(event,session,pictures)=>{trusted(event);finished.fetchPictures(session,pictures,update=>{if(!win.isDestroyed())win.webContents.send('finished:picture',update);});});
+ ipcMain.handle('finished:close',(event,session)=>{trusted(event);finished.close(session);});
+ ipcMain.handle('finished:copy',(event,project,session)=>{trusted(event);finished.copy(project,session);});
+ ipcMain.handle('finished:choose-word',(event,session,title)=>{trusted(event);return finished.chooseWordFile(session,title);});
+ ipcMain.handle('finished:save-word',(event,token,project,session,converted)=>{trusted(event);return finished.saveWordFile(token,project,session,converted);});
  ipcMain.handle('projects:delete-many',(event,ids)=>{trusted(event);store.deleteMany(ids);});
  ipcMain.handle('projects:delete',(event,id)=>{trusted(event);store.delete(id);});
  ipcMain.handle('projects:list', event => { trusted(event); return store.list(); });
  ipcMain.handle('projects:save', (event, input: Project) => { trusted(event); return store.save(input); });
- ipcMain.handle('article:copy-formatted-bokmal', (event, project: Project) => {
-  trusted(event);
-  clipboard.write(formattedBokmal(project));
- });
  let translating = false;
  const settingsStore: SettingsStore = createSettingsStore(settingsPath, {
   available: () => safeStorage.isEncryptionAvailable(),

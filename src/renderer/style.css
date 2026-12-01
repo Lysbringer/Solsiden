@@ -179,7 +179,7 @@ button.deepl-row-trigger { display: none; grid-column: 1 / -1; }
   color: var(--dark-accent);
 }
 
-[data-theme="dark"] :is(small, .muted, .article-sidebar .muted, .local, .empty, h4, nav span, footer, .modal p, .save-as-dialog p, .solside-wordmark span, .newspaper .standfirst, .newspaper .photo-caption, .newspaper .fact-label, .newspaper .fact-source, .article-cell .tiptap::before) {
+[data-theme="dark"] :is(small, .muted, .article-sidebar .muted, .local, .empty, h4, nav span, footer, .modal p, .save-as-dialog p, .solside-wordmark span, .newspaper .standfirst, .newspaper .photo-caption, .newspaper .untranslated-marker, .newspaper .picture-size, .finished-status, .newspaper .fact-label, .newspaper .fact-source, .article-cell .tiptap::before) {
   color: var(--dark-muted);
 }
 
@@ -273,3 +273,14 @@ button.deepl-usage-meter { display: block; width: 100%; text-align: left; paddin
 .modal .deepl-usage-meter { margin: 0 0 10px; }
 .modal > .modal-footer { position: sticky; bottom: -30px; margin: 16px -30px -30px; padding: 14px 30px; background: inherit; border-top: 1px solid #e1e6ed; border-radius: 0 0 12px 12px; z-index: 1; }
 [data-theme="dark"] .modal > .modal-footer { border-color: var(--dark-border); }
+/* «Ferdig artikkel»: the footer stays at the bottom while the article scrolls. */
+.finished-footer { border-top: 1px solid #e2e2da; border-bottom: 0; }
+.finished-status { flex: 1; margin: 0; min-width: 0; font-size: 12px; color: #66736c; overflow-wrap: anywhere; }
+.finished-status.finished-error { color: #a1342c; }
+.newspaper .untranslated-marker { border: 1px dashed #c9cfc4; border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; font: 13px/1.5 Segoe UI, sans-serif; color: #7a8795; }
+.newspaper .untranslated-marker span { display: block; font-style: italic; }
+.newspaper .picture-size { font: 12px/1.5 Segoe UI, sans-serif; color: #73796f; text-align: center; margin: -10px 0 14px; }
+[data-theme="dark"] .finished-footer { border-color: var(--dark-border); }
+/* Icon-only toolbar button («Ferdig artikkel»: three symbols side by side): as tall as its neighbours. */
+.icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; align-self: stretch; padding-top: 0; padding-bottom: 0; }
+.icon-button .ui-icon { margin-right: 0; }

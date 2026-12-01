@@ -5,7 +5,9 @@ import { JSDOM } from 'jsdom';
 import { createHash } from 'node:crypto';
 import { UNTITLED_TITLE, type ContentBlock, type Inline } from '../../shared/project';
 import type { ExtractedArticle } from '../../shared/future-services';
-export function safeURL(value: string, base: string) { try { const u=new URL(value,base); return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password ? u.href : undefined; } catch { return undefined; } }
+import { safeURL } from '../../shared/safe-url';
+import { shownPicture } from './picture-choice';
+export { safeURL };
 export function parseArticle(html:string,url:string): ExtractedArticle {
  let dom=new JSDOM(html,{url,includeNodeLocations:true});
  try {
@@ -59,7 +61,7 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
   const mark=({b:'bold',strong:'bold',i:'italic',em:'italic',u:'underline',code:'code'} as const)[tag as 'b'];
   return Array.from(el.childNodes).flatMap(n=>inline(n,mark?[...marks,mark]:marks,tag==='a'?safeURL(el.getAttribute('href')??'',url):href));
  };
- const add=(kind:ContentBlock['kind'],text:Inline[],image?:{src:string;alt:string})=>{const original={text,...(image?{image}:{})};const id=createHash('sha256').update(JSON.stringify([url,blocks.length,kind,original])).digest('hex').slice(0,24);blocks.push({id,kind,original,translation:{text:[]}});positions.set(id,currentOrder);};
+ const add=(kind:ContentBlock['kind'],text:Inline[],image?:{src:string;alt:string;shown?:string})=>{const original={text,...(image?{image}:{})};const id=createHash('sha256').update(JSON.stringify([url,blocks.length,kind,original])).digest('hex').slice(0,24);blocks.push({id,kind,original,translation:{text:[]}});positions.set(id,currentOrder);};
  add('headline',[{text:article.title||UNTITLED_TITLE}]);
  const leadText=lead?.textContent?.trim();
  if(lead&&leadText)add('lead',inline(lead));
@@ -72,7 +74,7 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
   if(fact){if(!handled.has(fact.id))insertFact(fact);return;}
   const tag=el.tagName.toLowerCase();
   if(['script','style','iframe','object','form','svg'].includes(tag))return;
-  if(tag==='img'){const raw=el.getAttribute('src')||el.getAttribute('data-src');const src=raw?safeURL(raw,url):undefined;if(src)add('image',[],{src,alt:el.getAttribute('alt')??''});return;}
+  if(tag==='img'){const raw=el.getAttribute('src')||el.getAttribute('data-src');const src=raw?safeURL(raw,url):undefined;const shown=shownPicture(el,url);if(src)add('image',[],{src,alt:el.getAttribute('alt')??'',...(shown&&shown!==src?{shown}:{})});return;}
   if(['p','h1','h2','h3','h4','h5','h6','figcaption','li','blockquote'].includes(tag)&&!el.querySelector('p,h1,h2,h3,h4,h5,h6,figure,img,figcaption,li')) {
    const text=inline(el);if(!text.map(s=>s.text).join('').trim())return;
    if(leadText&&text.map(s=>s.text).join('').trim()===leadText)return;

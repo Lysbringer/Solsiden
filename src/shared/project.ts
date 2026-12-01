@@ -4,7 +4,8 @@ export const UNTITLED_TITLE = 'Artikkel uten tittel';
 export const isUntitled = (title: string) => title === UNTITLED_TITLE || title === 'Untitled article';
 export const displayTitle = (title: string) => !title || isUntitled(title) ? UNTITLED_TITLE : title;
 export type Inline = { text: string; marks?: ('bold' | 'italic' | 'underline' | 'code')[]; href?: string };
-export type BlockContent = { text: Inline[]; image?: { src: string; alt: string }; caption?: Inline[] };
+/** `image.shown` is the version the website shows (what right-click → Save image gives), when it differs from `src`. */
+export type BlockContent = { text: Inline[]; image?: { src: string; alt: string; shown?: string }; caption?: Inline[] };
 export interface ContentBlock { children?: ContentBlock[]; factRole?: 'label' | 'title' | 'source' | 'list-item'; listStyle?: 'ordered' | 'unordered'; ordinal?: number; id: string; kind: 'factbox' | 'headline' | 'lead' | 'introduction' | 'paragraph' | 'subheading' | 'image' | 'caption'; original: BlockContent; translation: BlockContent }
 export function flattenBlocks(blocks:ContentBlock[]):ContentBlock[] { return blocks.flatMap(b=>b.kind==='factbox'?flattenBlocks(b.children??[]):[b]); }
 export function allBlocks(blocks:ContentBlock[]):ContentBlock[] {return blocks.flatMap(b=>[b,...allBlocks(b.children??[])]);}
@@ -26,7 +27,7 @@ export function normalizeProject(input: Project): Project {
   for (const c of [b.original,b.translation]) {
    if (!c || !Array.isArray(c.text)) throw new Error('Invalid block content');
    for (const span of [...c.text,...(c.caption ?? [])]) if (typeof span.text !== 'string' || (span.href !== undefined && typeof span.href !== 'string') || (span.marks && span.marks.some(m => !['bold','italic','underline','code'].includes(m)))) throw new Error('Invalid inline content');
-   if (c.image && (typeof c.image.src !== 'string' || typeof c.image.alt !== 'string')) throw new Error('Invalid image');
+   if (c.image && (typeof c.image.src !== 'string' || typeof c.image.alt !== 'string' || (c.image.shown !== undefined && typeof c.image.shown !== 'string'))) throw new Error('Invalid image');
   }
  }
  // The Phase 1 text editor is a compatibility projection. Preserve formatting

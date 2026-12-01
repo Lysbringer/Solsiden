@@ -52,7 +52,10 @@ export const helpTexts: Record<string, HelpText> = {
  // Lagring, oversettelse og kopiering
  'article-save': { title: 'Lagre', body: 'Lagrer artikkelen i artikkelbiblioteket på denne maskinen. Solside lagrer aldri automatisk.' },
  'article-save-as': { title: 'Lagre som', body: 'Lagrer en egen kopi av artikkelen under et nytt navn. Originalen blir liggende uendret i biblioteket.' },
- 'copy-bokmal': { title: 'Kopier formatert bokmål', body: 'Kopierer den norske oversettelsen med titler, fet skrift og lenker til utklippstavlen, klar til å limes inn i publiseringsverktøyet.' },
+ 'finished-article': { title: 'Ferdig artikkel', body: 'Viser den norske artikkelen slik den blir når du kopierer den eller lagrer den som Word-fil, med bildene fra nettsiden. Artikkelen din blir ikke endret.' },
+ 'finished-close': { title: 'Lukk', body: 'Lukker forhåndsvisningen. Holder en Word-fil på å lagres, avbrytes lagringen.' },
+ 'finished-save-word': { title: 'Lagre som Word', body: 'Lagrer den ferdige artikkelen som et Word-dokument (.docx) med bildene inni. Du velger selv hvor filen skal ligge.' },
+ 'finished-copy': { title: 'Kopier', body: 'Kopierer den ferdige artikkelen med titler, fet skrift, lenker og bilder til utklippstavlen, klar til å limes inn der du vil.' },
  // Redigering
  'editor-original-headline': { title: 'Original tittel (engelsk)', body: 'Den engelske tittelen på artikkelen. Den brukes også som navnet på artikkelen i biblioteket.' },
  'editor-translation-headline': { title: 'Norsk tittel', body: 'Skriv eller rett den norske tittelen her. Bruk stor forbokstav bare først og i egennavn.' },

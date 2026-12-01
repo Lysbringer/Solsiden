@@ -33,6 +33,8 @@ test('main screen and dialogs are Norwegian and every control has a help text',a
  // Saved article opened from the library, with the update banner and AI menu.
  await page.locator('.library .article:not(.library-draft)').first().click();await page.locator('.context-headline button').waitFor();await page.locator('.ai-translate-menu button').click();await check('main (article)');await page.keyboard.press('Escape');
  await page.locator('.url-toggle').click();await check('main (URL open)');
+ // The finished-article popup.
+ await page.getByRole('button',{name:'Ferdig artikkel'}).click();await page.getByRole('dialog',{name:'Ferdig artikkel'}).waitFor();await check('ferdig artikkel');await page.locator('[data-help="finished-close"]').click();
  // Collapsed sidebar rail.
  await page.locator('.sidebar-top .sidebar-toggle').click();await check('collapsed sidebar');await page.locator('.sidebar-top .sidebar-toggle').click();
  // Settings dialog.

@@ -44,3 +44,21 @@ test('workspace loading overlay covers success failure cancellation and stale re
 test('delete confirmation defaults to Cancel and prevents duplicate submissions',async()=>{
  const {createServer}=await import('vite');const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();const browser=await chromium.launch({headless:true});try{const page=await browser.newPage();await page.addInitScript(()=>{window.deleteCalls=0;window.deleteRows=[{id:'target',title:'Delete target',url:'',updatedAt:new Date().toISOString(),paragraphs:[]}];window.desktop={list:async()=>window.deleteRows,settings:async()=>({provider:'OpenAI',hasKey:false}),setDirty:()=>{},onCloseCheck:()=>()=>{},deleteArticle:()=>{window.deleteCalls++;return new Promise(resolve=>window.finishDelete=()=>{window.deleteRows=[];resolve()})}}});await page.goto('http://127.0.0.1:'+server.httpServer.address().port);await page.getByRole('button',{name:'Slett Delete target',exact:true}).click();let dialog=page.getByRole('dialog',{name:'Slette artikkelen?',exact:true});assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Avbryt');await dialog.getByRole('button',{name:'Avbryt',exact:true}).click();assert.equal(await page.evaluate(()=>window.deleteCalls),0);await page.getByRole('button',{name:'Slett Delete target',exact:true}).click();dialog=page.getByRole('dialog',{name:'Slette artikkelen?',exact:true});await dialog.getByRole('button',{name:'Slett artikkel',exact:true}).click();assert(await dialog.getByRole('button',{name:'Sletter …',exact:true}).isDisabled());await dialog.getByRole('button',{name:'Sletter …',exact:true}).dispatchEvent('click');assert.equal(await page.evaluate(()=>window.deleteCalls),1);await page.evaluate(()=>window.finishDelete());await dialog.waitFor({state:'detached'});assert.equal(await page.locator('.library .article:not(.library-draft)').count(),0);}finally{await browser.close();await server.close();}
 });
+test('Ferdig artikkel opens the preview without changing or saving the article',async()=>{
+ const {createServer}=await import('vite');const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();const port=server.httpServer.address().port;const browser=await chromium.launch({headless:true});
+ try{
+ const page=await browser.newPage({viewport:{width:1366,height:900}});
+ const blocks=[{id:'h',kind:'headline',original:{text:[{text:'Coastal research'}]},translation:{text:[{text:'Norsk tittel'}]}},{id:'p',kind:'paragraph',original:{text:[{text:'A paragraph.'}]},translation:{text:[{text:'Et avsnitt.'}]}}];
+ const project={id:'demo',title:'Coastal research',url:'https://example.com',updatedAt:new Date().toISOString(),schemaVersion:4,blocks,paragraphs:blocks.map(b=>({id:b.id,original:b.original.text[0].text,translation:b.translation.text[0].text}))};
+ await page.addInitScript(project=>{window.saveCount=0;window.desktop={list:async()=>[structuredClone(project)],settings:async()=>({provider:'OpenAI',hasKey:false}),setDirty:()=>{},onCloseCheck:()=>()=>{},save:async p=>{window.saveCount++;return structuredClone(p)}}},project);
+ await page.goto('http://127.0.0.1:'+port);await page.locator('.library .article:not(.library-draft)').filter({hasText:'Coastal research'}).click();
+ // One button with three symbols side by side (magnifying glass, download, Word document), named by its tooltip.
+ const open=page.getByRole('button',{name:'Ferdig artikkel'});
+ assert.equal((await open.innerText()).trim(),'');assert.equal(await open.locator('svg').count(),3);assert.equal(await open.getAttribute('title'),'Ferdig artikkel');
+ await open.click();
+ const dialog=page.getByRole('dialog',{name:'Ferdig artikkel'});await dialog.getByRole('heading',{name:'Norsk tittel'}).waitFor();
+ await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+ assert.equal(await page.locator('[data-help="save-status"]').innerText(),'✓ Alle endringer er lagret');
+ assert.equal(await page.evaluate(()=>window.saveCount),0);
+ }finally{await browser.close();await server.close();}
+});

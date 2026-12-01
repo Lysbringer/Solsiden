@@ -14,6 +14,8 @@ Schema 3 adds lead blocks. Legacy and schema 2 projects remain readable without 
 
 **Oversett med DeepL** is the main translation method. It fills untranslated blocks using the DeepL API allowance and preserves supported formatting and source links. Without a DeepL key it opens a step-by-step connection guide (Settings → DeepL). The DeepL usage meter at the top shows characters used. **Oversett med annen AI** appears once an OpenAI, Claude or Grok key is added under Settings → Andre AI-tjenester, where the model for each service can be chosen. **AI Chat** copies a structured prompt into any chat AI (ChatGPT, Claude, Gemini …) and imports the JSON reply; it needs no API key. All methods use Norwegian news style guidance adapted from Språkvask, fill only untranslated blocks and leave the draft unsaved until you click Save. The **?** button turns on help mode: click any button or field to get an explanation; press ESC to leave.
 
+**Ferdig artikkel** (the button with a magnifying glass, a download arrow and a Word document) opens a preview of the finished Norwegian article with the pictures as the website shows them. **Kopier** puts it on the clipboard with formatting and picture links; **Lagre som Word** saves a .docx with the pictures inside. Untranslated text is marked and left out. Nothing is saved to the library.
+
 Run `npm test` for all regression tests (Chromium required) and `npm run build` for the production build. `node scripts/smoke.cjs` checks Electron launch and isolated IPC; close any other Solside oversettelse instance first. See REVIEW.md for architecture, verification and limitations.
 
 ## Phase 2.1 editor

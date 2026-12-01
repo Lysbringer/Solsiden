@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { DesktopAPI, UpdateState } from '../shared/types';
+import type { DesktopAPI, FinishedPictureUpdate, UpdateState } from '../shared/types';
 const api: DesktopAPI = {
  isDeveloperEdition: process.argv.includes('--solside-developer-edition'),
  suggestDeepLHeadline: (headline, context) => ipcRenderer.invoke('article:suggest-deepl-headline', { headline, context }),
@@ -7,7 +7,6 @@ const api: DesktopAPI = {
  positionDeepLPanel: (id, bounds) => ipcRenderer.send('article:position-deepl-panel', id, bounds),
  closeDeepLPanel: id => ipcRenderer.invoke('article:close-deepl-panel', id),
  readDeepLTranslation: id => ipcRenderer.invoke('article:read-deepl-translation', id),
- copyFormattedBokmal: project => ipcRenderer.invoke('article:copy-formatted-bokmal', project),
  translateDeepL: rows => ipcRenderer.invoke('article:translate-deepl', rows),
  previewImage: url => ipcRenderer.invoke('article:image', url),
  cancelExtraction: requestId => ipcRenderer.invoke('article:cancel', requestId),
@@ -32,6 +31,12 @@ const api: DesktopAPI = {
  aiModels: id => ipcRenderer.invoke('ai:models', id),
  translateWithAI: (id, rows) => ipcRenderer.invoke('ai:translate', id, rows),
  openDeepLPage: url => ipcRenderer.invoke('shell:open-deepl', url),
+ fetchFinishedPictures: (session, pictures) => ipcRenderer.invoke('finished:pictures', session, pictures),
+ onFinishedPicture: listener => { const relay = (_event: unknown, update: FinishedPictureUpdate) => listener(update); ipcRenderer.on('finished:picture', relay); return () => ipcRenderer.removeListener('finished:picture', relay); },
+ closeFinishedPictures: session => ipcRenderer.invoke('finished:close', session),
+ copyFinishedArticle: (project, session) => ipcRenderer.invoke('finished:copy', project, session),
+ chooseWordFile: (session, title) => ipcRenderer.invoke('finished:choose-word', session, title),
+ saveWordFile: (token, project, session, converted) => ipcRenderer.invoke('finished:save-word', token, project, session, converted),
  onUpdateState: listener => { const relay = (_event: unknown, state: UpdateState) => listener(state); ipcRenderer.on('update:state', relay); return () => ipcRenderer.removeListener('update:state', relay); },
 };
 contextBridge.exposeInMainWorld('desktop', api);

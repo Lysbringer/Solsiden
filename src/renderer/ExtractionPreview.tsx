@@ -1,7 +1,7 @@
 ﻿import React from 'react';
 import type { ExtractedArticle } from '../shared/future-services';
 import type { ContentBlock, Inline } from '../shared/project';
-function Text({spans}:{spans:Inline[]}) {
+export function Text({spans}:{spans:Inline[]}) {
  return <>{spans.map((span,i)=>{
   let node:React.ReactNode=span.text;
   if(span.marks?.includes('code'))node=<code>{node}</code>;
