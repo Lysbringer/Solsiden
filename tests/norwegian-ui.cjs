@@ -2,7 +2,7 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 // English UI words that would only appear if a control or message was left untranslated.
 const ENGLISH=/\b(Save|Settings|Cancel|Delete|Load|Article|Translate|Untitled|Ready|Search|Close|Library|Unsaved|Copy|Preview|Accept)\b/;
 const INTERACTIVE='button, input, select, textarea, [contenteditable="true"], [role="button"], a';
-test('main screen and dialogs are Norwegian',async()=>{
+test('main screen and dialogs are Norwegian and every control has a help text',async()=>{
  const {createServer}=await import('vite');const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();const port=server.httpServer.address().port;const browser=await chromium.launch({headless:true});
  try{
  const page=await browser.newPage({viewport:{width:1366,height:900}});
@@ -16,13 +16,13 @@ test('main screen and dialogs are Norwegian',async()=>{
  const problems=[];
  async function check(screen){
   const found=await page.evaluate(async({ENGLISH,INTERACTIVE})=>{
-   const deny=new RegExp(ENGLISH);
+   const deny=new RegExp(ENGLISH);const {helpTexts}=await import('/src/renderer/help/help-texts.ts');
    const visible=e=>!e.closest('[hidden]');const texts=[];
    const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;
    while((node=walker.nextNode())){const el=node.parentElement;if(!el||!visible(el)||el.closest('.ProseMirror,textarea,script,style'))continue;const t=node.textContent.trim();if(t)texts.push(t);}
    for(const el of document.body.querySelectorAll('[aria-label],[title],[placeholder],[data-placeholder]'))if(visible(el))for(const a of ['aria-label','title','placeholder','data-placeholder']){const v=el.getAttribute(a);if(v)texts.push(a+'="'+v+'"');}
    const english=texts.filter(t=>deny.test(t));
-   const missing=[];
+   const missing=[...document.body.querySelectorAll(INTERACTIVE)].filter(e=>visible(e)&&!e.closest('[data-help-ui]')).filter(e=>{const h=e.closest('[data-help]');return !h||!helpTexts[h.getAttribute('data-help')];}).map(e=>e.outerHTML.slice(0,140));
    return {english,missing};
   },{ENGLISH:ENGLISH.source,INTERACTIVE});
   for(const t of found.english)problems.push(screen+': English text: '+t);
