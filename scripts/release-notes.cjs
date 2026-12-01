@@ -47,7 +47,7 @@ function releaseNotes({ version = require('../package.json').version, head = 'HE
   const introFile = path.join(__dirname, '..', 'releases', `${tag}.md`);
   if (fs.existsSync(introFile)) parts.push(fs.readFileSync(introFile, 'utf8').trim());
   parts.push(`## Changes\n\n${changes.length ? changes.join('\n') : '- Maintenance and internal improvements.'}`);
-  parts.push('## Installing and updating\n\nSolside updates itself: **Settings → Updates → Check for updates**, then **Download update** and **Restart to update**. Saved articles, settings and API keys are kept.\n\nFor a new installation, download **Solside-Setup-x64.exe** and run it. The installer is unsigned, so Windows may show a publisher warning. SHA256SUMS.txt contains its checksum.');
+  parts.push('## Installing and updating\n\nSolside updates itself: **Innstillinger → Oppdateringer → Se etter oppdateringer**, then **Last ned oppdatering** and **Start på nytt for å oppdatere**. Saved articles, settings and API keys are kept.\n\nFor a new installation, download **Solside-Setup-x64.exe** and run it. The installer is unsigned, so Windows may show a publisher warning. SHA256SUMS.txt contains its checksum.');
   return { tag, previous, commits: commits.length, text: parts.join('\n\n') + '\n' };
 }
 
