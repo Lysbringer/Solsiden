@@ -42,7 +42,7 @@ export function normalizeProject(input: Project): Project {
 export class EditorSession {
  project: Project; dirty = false; revision = 0; generation = 0; saving = false;
  constructor(project: Project) { this.project = project; }
- edit(project: Project) { this.project = project; this.revision++; this.dirty = true; }
+ edit(project: Project, dirty = true) { this.project = project; this.revision++; this.dirty = dirty; }
  open(project: Project, discard: () => boolean): boolean {
   if (this.dirty && !discard()) return false;
   this.project = project; this.dirty = false; this.generation++; return true;

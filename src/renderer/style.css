@@ -307,6 +307,7 @@ main:has(.deepl-open) .columns .translation-tools { display: none; }
 
 .editor-status { align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; }
 .editor-message { flex: 1 1 140px; overflow-wrap: anywhere; }
+.paste-undo { margin-inline-start: 8px; padding: 3px 8px; }
 .editor-status .deepl-usage-meter { display: inline-flex; align-items: center; gap: 8px; width: auto; max-width: 100%; min-height: 24px; padding: 2px 7px; }
 .editor-status .deepl-usage-bar { flex: 0 0 54px; height: 3px; margin: 0; }
 
@@ -333,7 +334,7 @@ main:has(.deepl-open) .columns .translation-tools { display: none; }
 [data-theme="dark"] .article-editor .shared-image .preview-image { background-color: var(--dark-surface); }
 [data-theme="dark"] .language-heading + .language-heading { border-color: var(--dark-border); }
 
-.block-paragraph:has(.paragraph-delete) { position: relative; padding-right: 34px; }
+.article-cell:has(.paragraph-delete) { position: relative; padding-right: 34px; }
 .paragraph-delete { position: absolute; top: 0; right: 3px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; opacity: 0; }
 .aligned-row:hover .paragraph-delete, .aligned-row:focus-within .paragraph-delete { opacity: 1; }
 @media (hover: none) { .paragraph-delete { opacity: 1; } }

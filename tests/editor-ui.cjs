@@ -86,3 +86,294 @@ test('Ferdig artikkel opens the preview without changing or saving the article',
  assert.equal(await page.evaluate(()=>window.saveCount),0);
  }finally{await browser.close();await server.close();}
 });
+
+const clipboardBlock = (id, kind, original, translation = []) => ({
+ id, kind, original: {text: original}, translation: {text: translation},
+});
+const clipboardProject = (id = 'clipboard', title = 'Clipboard fixture') => {
+ const blocks = [
+  clipboardBlock('paste-title', 'headline', [{text: title}], [{text: 'Norsk tittel'}]),
+  clipboardBlock('paste-lead', 'lead', [{text: 'Before ', marks: ['bold']}, {text: 'DROP'}, {text: ' after', marks: ['italic']}], [{text: 'Norsk ingress'}]),
+  clipboardBlock('untouched', 'paragraph', [{text: 'Untouched'}], [{text: 'Urørt', marks: ['underline']}]),
+ ];
+ const fact = {...clipboardBlock('paste-facts', 'factbox', []), children: [
+  clipboardBlock('fact-text', 'paragraph', [{text: 'Fact'}], [{text: 'Fakta'}]),
+ ]};
+ return {id, title, url: '', updatedAt: '2026-12-01', schemaVersion: 4, blocks: [...blocks, fact],
+  paragraphs: [...blocks, ...fact.children].map(row => ({id: row.id, original: row.original.text.map(s => s.text).join(''),
+   translation: row.translation.text.map(s => s.text).join('')})),
+ };
+};
+
+async function withClipboardPage(projects, run) {
+ const {createServer} = await import('vite');
+ const server = await createServer({server: {host: '127.0.0.1', port: 0}});
+ await server.listen();
+ let browser;
+ try {
+  browser = await chromium.launch({headless: true});
+  const page = await browser.newPage({viewport: {width: 1366, height: 900}});
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(projects => {
+   window.clipboardProjects = projects;
+   window.clipboardSaves = [];
+   window.desktop = {
+    list: async () => structuredClone(window.clipboardProjects),
+    setDirty: () => {}, onCloseCheck: () => () => {},
+    save: async project => {
+     window.clipboardSaves.push(structuredClone(project));
+     window.clipboardProjects = [project, ...window.clipboardProjects.filter(p => p.id !== project.id)];
+     return structuredClone(project);
+    },
+   };
+  }, projects);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  await run(page);
+ } finally {
+  await browser?.close();
+  await server.close();
+ }
+}
+async function clipboardPaste(page, text, html, key = 'Control+v') {
+ await page.evaluate(async ({text, html}) => {
+  const data = {'text/plain': new Blob([text], {type: 'text/plain'})};
+  if (html !== undefined) data['text/html'] = new Blob([html], {type: 'text/html'});
+  await navigator.clipboard.write([new ClipboardItem(data)]);
+ }, {text, html});
+ await page.keyboard.press(key);
+}
+const sourceRows = page => page.locator('.article-rows > .aligned-row [data-side="original"]');
+const undoButton = page => page.getByRole('button', {name: 'Angre', exact: true});
+const splitStatus = (page, n) => page.getByText(`Teksten ble delt opp i ${n} avsnitt.`, {exact: true});
+const openClipboardProject = (page, title) => page.locator('.library .article:not(.library-draft)').filter({hasText: title}).click();
+
+test('clipboard: Word title paste reuses the starter pair, reads styles and breaks, and can be undone', async () => {
+ await withClipboardPage([], async page => {
+  const title = page.getByRole('textbox', {name: 'Engelsk tittel'});
+  const starter = page.locator('.article-rows > .aligned-row').nth(1);
+  const starterId = await starter.getAttribute('data-block-id');
+  await title.click();
+  const html = `<style>.word-italic { font-style: italic; } .word-bold { font-weight: bold; }</style>
+   <p class="MsoTitle">Document title</p><p class="MsoNormal"><o:p>&nbsp;</o:p></p>
+   <h2>First section</h2><p><span style="font-weight: 700">Bold</span> <span class="word-italic">italic</span>
+   <span style="text-decoration: underline">underlined</span><br><b class="word-bold" style="font-weight: normal">second line</b></p>
+   <p class="MsoListParagraph" style="mso-list:l0 level1 lfo1"><![if !supportLists]>
+   <span style="mso-list:Ignore">•&nbsp;</span><![endif]>List item</p>`;
+  await clipboardPaste(page, 'Document title\n\nFirst section\nBold italic underlined\nsecond line\n• List item', html);
+  await splitStatus(page, 4).waitFor({timeout: 4000});
+  assert.equal(await title.innerText(), 'Document title');
+  assert.equal(await page.locator('.article-identity h1').innerText(), 'Document title');
+  assert.match(await page.locator('.library-draft').innerText(), /Document title/);
+  assert.equal(await starter.getAttribute('data-block-id'), starterId);
+  assert.equal(await starter.getByRole('textbox', {name: 'Engelsk mellomtittel'}).innerText(), 'First section');
+  assert.equal(await starter.getByRole('button', {name: 'Slett avsnitt'}).count(), 1);
+  const formatted = sourceRows(page).nth(2);
+  assert.equal(await formatted.innerText(), 'Bold italic underlined\nsecond line');
+  for (const [tag, text] of [['strong', 'Bold'], ['em', 'italic'], ['u', 'underlined']]) {
+   assert.deepEqual(await formatted.locator(tag).allTextContents(), [text]);
+  }
+  assert.equal(await sourceRows(page).nth(3).innerText(), 'List item');
+  assert.deepEqual(await page.locator('.article-rows [data-side="translation"]').allTextContents(), ['', '', '', '']);
+  assert.match(await page.locator('[data-help="save-status"]').innerText(), /Ulagrede endringer/);
+  assert.equal(await page.evaluate(() => window.clipboardSaves.length), 0);
+
+  await page.getByRole('button', {name: 'Hjelpemodus'}).click();
+  await undoButton(page).click();
+  await page.getByText('Gjenoppretter artikkelen slik den var før du limte inn teksten.', {exact: false}).waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await undoButton(page).click();
+  await undoButton(page).waitFor({state: 'detached'});
+  assert.deepEqual(await sourceRows(page).allTextContents(), ['Artikkel uten tittel', '']);
+  assert.equal(await starter.getAttribute('data-block-id'), starterId);
+  assert.equal(await starter.getByRole('textbox', {name: 'Engelsk avsnitt'}).count(), 1);
+  assert.match(await page.locator('[data-help="save-status"]').innerText(), /Alle endringer er lagret/);
+ });
+});
+
+test('clipboard: web HTML replaces a middle selection, keeps formatting, and local undo cannot undo half a split', async () => {
+ const fixture = clipboardProject();
+ await withClipboardPage([fixture], async page => {
+  await openClipboardProject(page, fixture.title);
+  const lead = page.getByRole('textbox', {name: 'Engelsk ingress'});
+  await lead.press('End');
+  await page.keyboard.type('!');
+  const untouched = page.locator('[data-block-id="untouched"] [data-side="translation"]');
+  await untouched.press('End');
+  await page.keyboard.type(' tekst');
+  await page.getByRole('button', {name: 'Lagre', exact: true}).click();
+  await page.waitForFunction(() => window.clipboardSaves.length === 1);
+  const before = await page.evaluate(() => window.clipboardSaves[0]);
+  await lead.press('Home');
+  for (let i = 0; i < 'Before '.length; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 'DROP'.length; i++) await page.keyboard.press('Shift+ArrowRight');
+  assert.equal(await page.evaluate(() => getSelection().toString()), 'DROP');
+
+  const html = `<article><p>First <strong>bold</strong></p><h6>Web heading</h6>
+   <ul><li>One</li><li><p>Two <em>marked</em></p><p>Same item</p><ul><li>Nested</li></ul></li></ul>
+   <table><tr><td>Cell <code>code</code></td><td><p>Cell paragraph one</p><p>Cell paragraph two</p></td></tr></table>
+   <figure><img src="https://example.com/paste.png" alt="Picture only"></figure>
+   <p>Last <a href="https://example.com/safe">safe</a> <a href="ftp://example.com/unsafe">unsafe</a></p></article>`;
+  await clipboardPaste(page, 'Web HTML', html);
+  await splitStatus(page, 9).waitFor({timeout: 4000});
+  const expected = ['Clipboard fixture', 'Before First bold', 'Web heading', 'One', 'Two marked\nSame item',
+   'Nested', 'Cell code', 'Cell paragraph one', 'Cell paragraph two', 'Last safe unsafe after!', 'Untouched'];
+  const rowTexts = async () => Promise.all((await sourceRows(page).all()).map(row => row.innerText()));
+  assert.deepEqual(await rowTexts(), expected);
+  assert.equal(await lead.locator('strong').first().innerText(), 'Before ');
+  assert.equal(await page.getByRole('textbox', {name: 'Norsk ingress'}).innerText(), 'Norsk ingress');
+  assert.equal(await page.getByRole('textbox', {name: 'Engelsk mellomtittel'}).innerText(), 'Web heading');
+  assert.equal(await sourceRows(page).nth(6).locator('code').innerText(), 'code');
+  assert.equal(await page.locator('.article-rows img, .article-rows table, .article-rows ul').count(), 0);
+  const last = sourceRows(page).nth(9);
+  assert.equal(await last.locator('a').getAttribute('href'), 'https://example.com/safe');
+  assert.equal(await last.locator('em').innerText(), ' after!');
+  await page.locator('[data-side="original"]:focus').filter({hasText: 'Last safe unsafe after!'}).waitFor();
+  assert.equal(await last.evaluate(box => {
+   const selection = getSelection();
+   const range = document.createRange();
+   range.selectNodeContents(box);
+   range.setEnd(selection.focusNode, selection.focusOffset);
+   return range.toString();
+  }), 'Last safe unsafe');
+
+  await lead.press('Control+z');
+  await lead.press('Control+Shift+z');
+  await last.press('Control+z');
+  assert.deepEqual(await rowTexts(), expected);
+  await undoButton(page).click();
+  assert.deepEqual(await rowTexts(), ['Clipboard fixture', 'Before DROP after!', 'Untouched']);
+  assert.equal(await page.locator('[data-block-id="fact-text"] [data-side="original"]').innerText(), 'Fact');
+  await lead.press('Control+z');
+  assert.equal(await lead.innerText(), 'Before DROP after!');
+  assert.equal(await page.evaluate(() => window.clipboardSaves.length), 1);
+  await page.getByRole('button', {name: 'Lagre', exact: true}).click();
+  await page.waitForFunction(() => window.clipboardSaves.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.clipboardSaves[1]), before);
+  await untouched.press('Control+z');
+  assert.equal(await untouched.innerText(), 'Urørt');
+ });
+});
+
+test('clipboard: plain-text shortcuts split at the right boundaries and Angre clears on a change or article replacement', async () => {
+ const fixture = clipboardProject();
+ await withClipboardPage([fixture], async page => {
+  const body = page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).first();
+  await body.click();
+  await clipboardPaste(page, 'First line\ninside row\n\nNext row', '<p>Ignored heading</p><h2>Ignored body</h2>', 'Control+Shift+v');
+  await splitStatus(page, 2).waitFor({timeout: 4000});
+  assert.equal(await sourceRows(page).nth(1).innerText(), 'First line\ninside row');
+  assert.equal(await sourceRows(page).nth(2).innerText(), 'Next row');
+  assert.equal(await page.getByRole('textbox', {name: 'Engelsk mellomtittel'}).count(), 0);
+  await page.getByRole('button', {name: 'Lagre', exact: true}).click();
+  await page.waitForFunction(() => window.clipboardSaves.length === 1);
+  await undoButton(page).click();
+  assert.deepEqual(await sourceRows(page).allTextContents(), ['Artikkel uten tittel', '']);
+  assert.match(await page.locator('[data-help="save-status"]').innerText(), /Ulagrede endringer/);
+
+  await body.click();
+  await clipboardPaste(page, 'One\nTwo\nThree\n');
+  await splitStatus(page, 3).waitFor({timeout: 4000});
+  assert.deepEqual(await sourceRows(page).allTextContents(), ['Artikkel uten tittel', 'One', 'Two', 'Three']);
+  await page.locator('[data-side="original"]:focus').filter({hasText: 'Three'}).waitFor();
+  await body.fill('One changed');
+  await undoButton(page).waitFor({state: 'detached'});
+
+  await body.evaluate(box => {
+   box.focus();
+   getSelection().collapse(box.querySelector('p').firstChild, 'One'.length);
+  });
+  await page.waitForFunction(() => document.activeElement?.textContent === 'One changed' &&
+   document.activeElement.editor?.state.selection.from === 4);
+  await clipboardPaste(page, ' four\nfive');
+  await splitStatus(page, 2).waitFor({timeout: 4000});
+  assert.deepEqual(await sourceRows(page).allTextContents(), ['Artikkel uten tittel', 'One four', 'five changed', 'Two', 'Three']);
+  await openClipboardProject(page, fixture.title);
+  await page.getByRole('dialog').getByRole('button', {name: 'Avbryt'}).click();
+  assert.equal(await undoButton(page).count(), 1);
+  await openClipboardProject(page, fixture.title);
+  await page.getByRole('button', {name: 'Forkast og bytt'}).click();
+  await undoButton(page).waitFor({state: 'detached'});
+
+  await body.press('End');
+  await clipboardPaste(page, ' new\nparagraph');
+  await splitStatus(page, 2).waitFor({timeout: 4000});
+  await page.getByRole('button', {name: /Ny artikkel/}).click();
+  await page.getByRole('button', {name: 'Forkast og bytt'}).click();
+  await undoButton(page).waitFor({state: 'detached'});
+  assert.deepEqual(await sourceRows(page).allTextContents(), ['Artikkel uten tittel', '']);
+ });
+});
+
+test('clipboard: single paragraphs, Norwegian boxes, and fact box children keep their ordinary paste and undo', async () => {
+ const fixture = clipboardProject();
+ await withClipboardPage([fixture], async page => {
+  await openClipboardProject(page, fixture.title);
+  const row = page.locator('[data-block-id="untouched"]');
+  const english = row.getByRole('textbox', {name: 'Engelsk avsnitt'});
+  await english.press('Control+a');
+  await clipboardPaste(page, 'Single\nline', '<p><strong>Single</strong><br>line</p>');
+  assert.equal(await english.innerText(), 'Single\nline');
+  assert.equal(await english.locator('strong').innerText(), 'Single');
+  assert.equal(await undoButton(page).count(), 0);
+  await english.press('Control+z');
+  assert.equal(await english.innerText(), 'Untouched');
+  await english.press('End');
+  // ProseMirror sees the caret move a moment after the key press. Without this wait, Enter can replace the selection Ctrl+Z restored.
+  await page.waitForFunction(() => {
+   const state = document.activeElement?.editor?.state;
+   return state?.selection.empty && state.selection.from === state.doc.content.size - 1;
+  });
+  await english.press('Enter');
+  await page.keyboard.type('same row');
+  assert.equal(await english.innerText(), 'Untouched\nsame row');
+
+  const norwegian = row.getByRole('textbox', {name: 'Norsk avsnitt'});
+  const fact = page.locator('[data-block-id="fact-text"] [data-side="original"]');
+  for (const box of [norwegian, fact]) {
+   await box.press('Control+a');
+   await clipboardPaste(page, 'One\nTwo', '<p><em>One</em></p><p>Two</p>');
+   assert.deepEqual((await box.innerText()).trim().split(/\s+/), ['One', 'Two']);
+   assert.equal(await box.locator('em').innerText(), 'One');
+   assert.equal(await sourceRows(page).count(), 3);
+   assert.equal(await undoButton(page).count(), 0);
+  }
+  assert.equal(await page.locator('.editor-factbox .aligned-row').count(), 1);
+ });
+});
+
+test('clipboard: a pasted subheading can be deleted through the row confirmation', async () => {
+ await withClipboardPage([], async page => {
+  await page.getByRole('textbox', {name: 'Engelsk tittel'}).click();
+  await clipboardPaste(page, 'Title\nSubheading\nBody', '<p>Title</p><h3>Subheading</h3><p>Body</p>');
+  await splitStatus(page, 3).waitFor({timeout: 4000});
+  const heading = page.locator('.aligned-row').filter({has: page.getByRole('textbox', {name: 'Engelsk mellomtittel'})});
+  await heading.getByRole('textbox', {name: 'Norsk mellomtittel'}).click();
+  await heading.getByRole('button', {name: 'Slett avsnitt'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Slett avsnitt'}).click();
+  await heading.waitFor({state: 'detached'});
+  assert.deepEqual(await sourceRows(page).allTextContents(), ['Title', 'Body']);
+  assert.equal(await undoButton(page).count(), 0);
+  assert.equal(await page.evaluate(() => window.clipboardSaves.length), 0);
+ });
+});
+
+test('clipboard: 150 paragraphs populate both columns and the final editor accepts input', async t => {
+ await withClipboardPage([], async page => {
+  await page.getByRole('textbox', {name: 'Engelsk tittel'}).click();
+  await page.evaluate(() => {
+   document.addEventListener('paste', () => { window.clipboardPasteStarted = performance.now(); }, {capture: true, once: true});
+  });
+  const paragraphs = Array.from({length: 150}, (_, i) => 'Paragraph ' + (i + 1));
+  await clipboardPaste(page, paragraphs.join('\n\n'), paragraphs.map(text => `<p class="MsoNormal">${text}</p>`).join(''));
+  await splitStatus(page, 150).waitFor({timeout: 8000});
+  await page.locator('[data-side="original"]:focus').filter({hasText: 'Paragraph 150'}).waitFor({timeout: 8000});
+  const elapsed = await page.evaluate(() => performance.now() - window.clipboardPasteStarted);
+  t.diagnostic(`150 paragraphs ready and focused in ${Math.round(elapsed)} ms`);
+  assert.equal(await sourceRows(page).count(), 150);
+  assert.equal(await page.locator('.article-rows [data-side="translation"]').count(), 150);
+  await page.keyboard.type('!');
+  assert.equal(await sourceRows(page).last().innerText(), 'Paragraph 150!');
+  await undoButton(page).waitFor({state: 'detached'});
+ });
+});
