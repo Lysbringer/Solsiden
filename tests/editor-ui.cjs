@@ -210,7 +210,9 @@ test('clipboard: web HTML replaces a middle selection, keeps formatting, and loc
   await page.getByRole('button', {name: 'Lagre', exact: true}).click();
   await page.waitForFunction(() => window.clipboardSaves.length === 1);
   const before = await page.evaluate(() => window.clipboardSaves[0]);
-  await lead.press('Home');
+  // Click first. Right after a keyboard focus, ProseMirror takes a caret at the very start for the browser's doing and puts the old selection back.
+  await lead.click();
+  await page.keyboard.press('Home');
   for (let i = 0; i < 'Before '.length; i++) await page.keyboard.press('ArrowRight');
   for (let i = 0; i < 'DROP'.length; i++) await page.keyboard.press('Shift+ArrowRight');
   assert.equal(await page.evaluate(() => getSelection().toString()), 'DROP');
