@@ -16,6 +16,7 @@ import { ConfirmArticleDialog } from './ConfirmArticleDialog';
 import { UpdateBanner, UpdateSettings, useUpdateState } from './Updates';
 import { DeepLUsageMeter } from './DeepLUsage';
 import { DeepLGuide } from './DeepLGuide';
+import { WelcomeGuide, welcomeGuideHidden } from './WelcomeGuide';
 import { AITranslateMenu } from './AITranslateMenu';
 import { AIServicesSettings } from './AIServicesSettings';
 import { HelpLayer, HelpToggle, useHelpMode } from './help/HelpMode';
@@ -47,6 +48,7 @@ function App() {
  const [usageToken, setUsageToken] = useState(0);
  const refreshUsage = () => setUsageToken(token => token + 1);
  const [guideOpen, setGuideOpen] = useState(false);
+ const [welcomeOpen, setWelcomeOpen] = useState(() => !welcomeGuideHidden());
  const [aiServices, setAIServices] = useState<AIServiceInfo[]>([]);
  const loadAIServices = () => { window.desktop.aiServices?.().then(setAIServices).catch(() => setAIServices([])); };
  const [removingDeepL, setRemovingDeepL] = useState(false);
@@ -286,6 +288,14 @@ function App() {
  function addBlock() { const next=normalizeProject(session.current.project);const id=crypto.randomUUID();next.blocks!.push({id,kind:'paragraph',original:{text:[]},translation:{text:[]}});next.paragraphs.push({id,original:'',translation:''});change(next); }
  const newArticle = () => open(fresh());
  const openSettings = () => showSettings(true);
+ const openWelcomeGuide = () => {
+  setDeepLNote('');
+  showSettings(false);
+  help.exit();
+  document.querySelector<HTMLButtonElement>('[data-deepl-close]')?.click();
+  setUrlExpanded(true);
+  setWelcomeOpen(true);
+ };
  return <div className="app"><aside className={sidebarCollapsed ? "article-sidebar is-collapsed" : "article-sidebar"} aria-label="Sidepanel">
   <div className="sidebar-top">
    <div className="sidebar-brand">
@@ -336,13 +346,16 @@ function App() {
    </span>
    <DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/>
    <span>{project.paragraphs.length} avsnitt</span>
-  </footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}<HelpLayer active={help.active} onExit={help.exit}/>{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}{preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{finishedOpen && <FinishedArticlePreview project={session.current.project} onClose={()=>setFinishedOpen(false)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Innstillinger" className="modal"><div className="modal-title"><h2>Innstillinger</h2><HelpToggle active={help.active} onToggle={toggleHelp}/></div>
+  </footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}<HelpLayer active={help.active} onExit={help.exit}/>{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}
+  {welcomeOpen && <WelcomeGuide onClose={() => setWelcomeOpen(false)}/>}
+  {preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{finishedOpen && <FinishedArticlePreview project={session.current.project} onClose={()=>setFinishedOpen(false)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Innstillinger" className="modal"><div className="modal-title"><h2>Innstillinger</h2><HelpToggle active={help.active} onToggle={toggleHelp}/></div>
    <label>Utseende
     <select data-help="theme-select" value={theme} onChange={event => setTheme(event.target.value === "dark" ? "dark" : "light")}>
      <option value="light">Lys</option>
      <option value="dark">Mørk</option>
     </select>
    </label>
+   <div className="actions settings-welcome"><button type="button" data-help="welcome-open" onClick={openWelcomeGuide}>Vis velkomstguiden</button></div>
    <UpdateSettings state={update}/>
    <h3 className="settings-section-title">DeepL</h3><p>DeepL er hovedmetoden for oversettelse. Nøkkelen lagres kryptert av Windows, utenfor prosjektene dine.</p><DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/><div className="actions settings-deepl"><button type="button" className="new" data-help="deepl-guide-open" onClick={() => setGuideOpen(true)}>Slik kobler du til DeepL</button><button type="button" data-help="deepl-remove-key" disabled={removingDeepL} onClick={askRemoveDeepLKey}>Fjern nøkkel</button></div>{deepLNote && <small role="status">{deepLNote}</small>}
    <AIServicesSettings onChanged={loadAIServices}/>

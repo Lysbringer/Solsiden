@@ -1,11 +1,27 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {_electron}=require('playwright');
-async function launch(directory){const env={...process.env,BOKMAL_TEST_USER_DATA:directory};delete env.ELECTRON_RUN_AS_NODE;const app=await _electron.launch({args:[path.resolve('tests/support/electron-harness.cjs')],env,timeout:20000});const page=await app.firstWindow();await page.getByRole('textbox',{name:'Engelsk avsnitt',exact:true}).waitFor();return {app,page};}
+async function closeWelcomeGuide(page, hide = false) {
+ const guide = page.getByRole('dialog', { name: 'Velkomstguide', exact: true });
+ await guide.waitFor();
+ if (hide) await guide.getByRole('checkbox', { name: 'Ikke vis igjen', exact: true }).check();
+ await guide.getByRole('button', { name: 'Lukk', exact: true }).click();
+ await page.locator('dialog.welcome-guide').waitFor({ state: 'detached' });
+}
+async function launch(directory, guide = 'close') {
+ const env = { ...process.env, BOKMAL_TEST_USER_DATA: directory };
+ delete env.ELECTRON_RUN_AS_NODE;
+ const app = await _electron.launch({ args: [path.resolve('tests/support/electron-harness.cjs')], env, timeout: 20000 });
+ const page = await app.firstWindow();
+ if (guide !== 'absent') await closeWelcomeGuide(page, guide === 'hide');
+ await page.getByRole('textbox', { name: 'Engelsk avsnitt', exact: true }).waitFor();
+ if (guide === 'absent') assert.equal(await page.locator('dialog.welcome-guide').count(), 0);
+ return { app, page };
+}
 async function type(editor,page,text,replace=false){await editor.click();if(replace)await page.keyboard.press('Control+a');await page.keyboard.type(text);assert((await editor.innerText()).includes(text));assert(await editor.evaluate(e=>e.contains(document.activeElement)));assert(await page.evaluate(()=>document.hasFocus()));}
 async function save(page){await page.getByRole('button',{name:'Lagre',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.badge')?.textContent.includes('Alle endringer er lagret'));}
 async function saveAs(page,name){await page.getByRole('button',{name:'Lagre som',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Lagre som',exact:true});await dialog.getByLabel('Artikkelnavn').fill(name);await page.screenshot({path:path.join(os.tmpdir(),'bokmal-save-as-dialog.png')});await dialog.getByRole('button',{name:'Lagre kopi',exact:true}).click();await dialog.waitFor({state:'detached'});await page.locator('.library .selected:not(.library-draft)').filter({hasText:name}).waitFor();return page.evaluate(()=>window.desktop.list());}
 
 test('real Windows Electron Save As, restart persistence and immediate editor interaction', {skip:process.platform!=='win32',timeout:90000},async()=>{
- const directory=fs.mkdtempSync(path.join(os.tmpdir(),'bokmal-electron-regression-'));let running=await launch(directory);
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'bokmal-electron-regression-'));let running=await launch(directory, 'hide');
  try{
  let {app,page}=running;const errors=[];page.on('pageerror',error=>errors.push(error.message));
  assert(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isFocused()));assert(await page.evaluate(()=>document.hasFocus()));
@@ -31,7 +47,7 @@ test('real Windows Electron Save As, restart persistence and immediate editor in
  assert.equal(await page.locator('.overlay,.extraction-loading').count(),0);assert.equal(await page.locator('.editor-container').getAttribute('inert'),null);assert.equal(await page.locator('.article-cell .tiptap').count(),4);
  await page.keyboard.press('Control+a');await page.keyboard.press('ArrowRight');await page.keyboard.press('Shift+ArrowLeft');assert((await page.evaluate(()=>window.getSelection().toString())).length>0);
  await saveAs(page,'Accepted copy');const beforeRestart=await page.evaluate(()=>window.desktop.list());assert.equal(beforeRestart.length,3);await page.screenshot({path:path.join(os.tmpdir(),'bokmal-save-as-electron.png')});await app.close();running=undefined;
- running=await launch(directory);({app,page}=running);const afterRestart=await page.evaluate(()=>window.desktop.list());assert.deepEqual(afterRestart.sort((a,b)=>a.id.localeCompare(b.id)),beforeRestart.sort((a,b)=>a.id.localeCompare(b.id)));
+ running=await launch(directory, 'absent');({app,page}=running);const afterRestart=await page.evaluate(()=>window.desktop.list());assert.deepEqual(afterRestart.sort((a,b)=>a.id.localeCompare(b.id)),beforeRestart.sort((a,b)=>a.id.localeCompare(b.id)));
  await page.locator('.library .article:not(.library-draft)').filter({hasText:'Second copy'}).click();await type(original(),page,' restart-edit');await save(page);const final=await page.evaluate(()=>window.desktop.list());assert.equal(final.length,3);assert(final.find(p=>p.id===second.id).paragraphs.some(p=>p.original.includes('restart-edit')));assert(!final.find(p=>p.id===firstId).paragraphs.some(p=>p.original.includes('restart-edit')));assert.equal(errors.length,0);
  console.log('Actual Electron Windows verification passed; no window blur/refocus was used. Temporary library:',directory);
  }finally{if(running){const appProcess=running.app.process();const exited=appProcess.exitCode===null?new Promise(resolve=>appProcess.once('exit',resolve)):Promise.resolve();await running.app.evaluate(({app})=>app.exit(0)).catch(()=>{});await exited;await running.app.close().catch(()=>{});}assert.equal(path.dirname(path.resolve(directory)),path.resolve(os.tmpdir()));fs.rmSync(directory,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
@@ -52,7 +68,7 @@ test('real Windows Electron deletion confirms, protects dirty work, isolates cop
 
 test('real Windows Electron multi-selection, atomic bulk delete and restart',{skip:process.platform!=='win32',timeout:90000},async()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'bokmal-bulk-regression-'));let running=await launch(directory);
- try{let {app,page}=running;await page.evaluate(async()=>{for(let i=1;i<=5;i++)await window.desktop.save({id:'bulk-'+i,title:'Bulk article '+i,url:'',updatedAt:'',paragraphs:[{id:'p'+i,original:'Article body '+i,translation:''}]})});await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.library-item').length===5);const articles=page.locator('.library .article:not(.library-draft)'),selected=page.locator('.library-item [aria-pressed=true]'),library=page.getByRole('region',{name:'Artikkelbibliotek',exact:true});const titles=await articles.locator('strong').allTextContents();
+ try{let {app,page}=running;await page.evaluate(async()=>{for(let i=1;i<=5;i++)await window.desktop.save({id:'bulk-'+i,title:'Bulk article '+i,url:'',updatedAt:'',paragraphs:[{id:'p'+i,original:'Article body '+i,translation:''}]})});await page.reload();await closeWelcomeGuide(page);await page.waitForFunction(()=>document.querySelectorAll('.library-item').length===5);const articles=page.locator('.library .article:not(.library-draft)'),selected=page.locator('.library-item [aria-pressed=true]'),library=page.getByRole('region',{name:'Artikkelbibliotek',exact:true});const titles=await articles.locator('strong').allTextContents();
  await articles.nth(0).click();await articles.nth(4).click({modifiers:['Control']});assert.equal(await selected.count(),1);assert((await page.locator('.library [aria-current=true] strong').innerText())===titles[0]);await articles.nth(1).click({modifiers:['Shift']});assert.equal(await selected.count(),4);await articles.nth(2).click({modifiers:['Control']});assert.equal(await selected.count(),3);await articles.nth(0).click({modifiers:['Control']});assert.equal(await selected.count(),4);
  await library.focus();await page.keyboard.press('Escape');assert.equal(await selected.count(),0);await page.getByRole('button',{name:'Velg flere'}).click();await articles.nth(1).click();await articles.nth(3).click({modifiers:['Shift']});assert.equal(await selected.count(),3);await library.focus();await page.keyboard.press('Escape');await page.keyboard.press('Control+a');assert.equal(await selected.count(),5);await page.getByRole('button',{name:'Slett valgte',exact:true}).click();let dialog=page.getByRole('dialog',{name:'Slette valgte artikler?',exact:true});assert((await dialog.innerText()).includes('5 valgte artikler'));await dialog.getByRole('button',{name:'Avbryt',exact:true}).click();assert.equal((await page.evaluate(()=>window.desktop.list())).length,5);assert.equal(await selected.count(),5);
  await library.focus();await page.keyboard.press('Escape');const editor=page.getByRole('textbox',{name:'Engelsk avsnitt',exact:true});await editor.click();await page.keyboard.press('Control+a');assert((await page.evaluate(()=>window.getSelection().toString())).length>0);assert.equal(await selected.count(),0);await page.keyboard.press('ArrowRight');await page.keyboard.type(' unsaved marker');await page.getByRole('button',{name:'Velg flere'}).click();await articles.nth(0).click();await articles.nth(1).click();const before=await page.evaluate(()=>window.desktop.list());
@@ -72,6 +88,7 @@ test('Windows Electron translation fills the draft and preserves existing edits'
   app = await _electron.launch({ args: [path.resolve('tests/support/electron-harness.cjs')], env });
   const page = await app.firstWindow();
   assert.equal(await page.title(), 'Solside');
+  await closeWelcomeGuide(page);
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), directory);
   await page.waitForFunction(() => document.querySelector('img.brand')?.naturalWidth > 0);
   const deepLButton = page.getByRole('button', { name: 'Oversett med DeepL' });

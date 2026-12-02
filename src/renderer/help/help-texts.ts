@@ -22,6 +22,12 @@ export const helpTexts: Record<string, HelpText> = {
  'deepl-guide-done': { title: 'Ferdig', body: 'Lukker veiledningen. Har du lagret nøkkelen, er DeepL klar til bruk.' },
  'ai-service-toggle': { title: 'AI-tjeneste', body: 'Klikk for å vise eller skjule feltene for nøkkel og modell for denne tjenesten. Merket viser om en nøkkel er lagret.' },
  'deepl-guide-save-anyway': { title: 'Lagre likevel', body: 'Lagrer nøkkelen uten å teste den, for eksempel når du er uten nett. Den blir sjekket neste gang du oversetter.' },
+ // Velkomstguide
+ 'welcome-close': { title: 'Lukk', body: 'Lukker velkomstguiden. Den vises neste gang du starter Solside, med mindre «Ikke vis igjen» er krysset av. Du finner den igjen under Innstillinger.' },
+ 'welcome-back': { title: 'Forrige', body: 'Går tilbake til forrige kort i velkomstguiden.' },
+ 'welcome-next': { title: 'Neste', body: 'Går videre til neste steg i velkomstguiden.' },
+ 'welcome-done': { title: 'Ferdig', body: 'Avslutter velkomstguiden.' },
+ 'welcome-hide': { title: 'Ikke vis igjen', body: 'Lar deg velge om velkomstguiden vises neste gang du starter Solside. Uten avkrysning vises den ved oppstart. Du finner den alltid under Innstillinger.' },
  // Sidepanel og artikkelbibliotek
  'sidebar-toggle': { title: 'Vis eller skjul sidepanelet', body: 'Skjuler sidepanelet så artikkelen får mer plass, eller viser det igjen. Når panelet er skjult, ligger «Ny artikkel» og «Innstillinger» som små knapper i kanten.' },
  'new-article': { title: 'Ny artikkel', body: 'Starter en ny, tom artikkel. Har du ulagrede endringer, blir du spurt før de forkastes.' },
@@ -96,6 +102,7 @@ export const helpTexts: Record<string, HelpText> = {
  'ai-chat-cancel': { title: 'Avbryt', body: 'Lukker vinduet uten å endre artikkelen.' },
  'ai-chat-import': { title: 'Hent inn oversettelse', body: 'Fyller de tomme norske feltene med svaret fra AI-chatten. Artikkelen lagres ikke før du trykker «Lagre».' },
  // Innstillinger
+ 'welcome-open': { title: 'Velkomstguide', body: 'Viser guiden som går gjennom hvordan du oversetter en artikkel, steg for steg.' },
  'theme-select': { title: 'Utseende', body: 'Velg lyst eller mørkt utseende for Solside. Valget huskes på denne maskinen.' }
 };
 export const fallbackHelp: HelpText = { title: 'Ingen forklaring ennå', body: 'Dette elementet mangler en hjelpetekst.' };

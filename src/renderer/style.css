@@ -128,7 +128,7 @@ button.deepl-row-trigger { display: none; grid-column: 1 / -1; }
   color: var(--dark-text);
 }
 
-[data-theme="dark"] :is(aside, .url, .columns, .workspace, .modal, .save-as-dialog, .preview-toolbar, .extraction-preview, .deepl-row-panel, .loading-card) {
+[data-theme="dark"] :is(aside, .url, .columns, .workspace, .modal, .save-as-dialog, .welcome-card, .preview-toolbar, .extraction-preview, .deepl-row-panel, .loading-card) {
   background: var(--dark-surface);
   color: var(--dark-text);
   border-color: var(--dark-border);
@@ -181,7 +181,7 @@ button.deepl-row-trigger { display: none; grid-column: 1 / -1; }
   color: var(--dark-accent);
 }
 
-[data-theme="dark"] :is(small, .muted, .article-sidebar .muted, .local, .empty, h4, nav span, footer, .modal p, .save-as-dialog p, .solside-wordmark span, .newspaper .standfirst, .newspaper .photo-caption, .newspaper .untranslated-marker, .newspaper .picture-size, .finished-status, .newspaper .fact-label, .newspaper .fact-source, .article-cell .tiptap::before) {
+[data-theme="dark"] :is(small, .muted, .article-sidebar .muted, .local, .empty, h4, nav span, footer, .modal p, .save-as-dialog p, .welcome-card p, .solside-wordmark span, .newspaper .standfirst, .newspaper .photo-caption, .newspaper .untranslated-marker, .newspaper .picture-size, .finished-status, .newspaper .fact-label, .newspaper .fact-source, .article-cell .tiptap::before) {
   color: var(--dark-muted);
 }
 
@@ -269,11 +269,64 @@ button.deepl-usage-meter { display: block; width: 100%; text-align: left; paddin
 /* Integration: settings dialog scrolls; compact DeepL meter beside the title */
 .modal { max-height: calc(100vh - 40px); overflow-y: auto; }
 .settings-deepl { justify-content: flex-start; margin: 8px 0 18px; }
+.settings-welcome { justify-content: flex-start; margin: -8px 0 20px; }
 .article-header h1 { flex: 1 1 auto; }
 .modal-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .modal .deepl-usage-meter { margin: 0 0 10px; }
 .modal > .modal-footer { position: sticky; bottom: -30px; margin: 16px -30px -30px; padding: 14px 30px; background: inherit; border-top: 1px solid #e1e6ed; border-radius: 0 0 12px 12px; z-index: 1; }
 [data-theme="dark"] .modal > .modal-footer { border-color: var(--dark-border); }
+
+:root:has(.welcome-guide[open]) { overflow: hidden; }
+.welcome-guide {
+ --welcome-cover: rgba(255, 255, 255, 0.78);
+ --welcome-ring: #173B34;
+ position: fixed;
+ inset: 0;
+ width: 100vw;
+ height: 100vh;
+ max-width: none;
+ max-height: none;
+ margin: 0;
+ padding: 0;
+ border: 0;
+ background: transparent;
+ overflow: clip;
+}
+[data-theme="dark"] .welcome-guide {
+ --welcome-cover: rgba(20, 26, 28, 0.82);
+ --welcome-ring: var(--dark-accent);
+}
+.welcome-guide::backdrop { background: transparent; }
+.welcome-cover, .welcome-hole { position: absolute; pointer-events: none; }
+.welcome-cover { inset: 0; background: var(--welcome-cover); }
+.welcome-hole {
+ border-radius: 10px;
+ box-shadow: 0 0 0 3px var(--welcome-ring), 0 0 0 200vmax var(--welcome-cover);
+}
+.welcome-card {
+ position: absolute;
+ display: flex;
+ flex-direction: column;
+ width: min(380px, calc(100vw - 32px));
+ max-height: calc(100vh - 32px);
+ overflow: auto;
+ padding: 28px;
+ background: white;
+ color: #28382f;
+ border: 1px solid #dce4dc;
+ border-radius: 12px;
+ box-shadow: 0 18px 65px #0003;
+}
+.welcome-copy { display: flex; flex-direction: column; min-height: 0; }
+.welcome-card h2 { margin: 0; }
+.welcome-step-count { margin: 0 0 6px; color: #66736c; font-size: 12px; }
+.welcome-text { margin: 12px 0 20px; line-height: 1.6; overflow: auto; }
+.welcome-text:focus-visible { outline: 2px solid #47887d; outline-offset: 1px; }
+.welcome-card label { display: flex; align-items: center; gap: 8px; flex-shrink: 0; cursor: pointer; }
+.welcome-card input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--welcome-ring); }
+.welcome-nav { margin-top: 20px; flex-wrap: wrap; flex-shrink: 0; }
+.welcome-nav [data-help="welcome-close"] { margin-right: auto; }
+
 /* «Ferdig artikkel»: the footer stays at the bottom while the article scrolls. */
 .finished-footer { border-top: 1px solid #e2e2da; border-bottom: 0; }
 .finished-status { flex: 1; margin: 0; min-width: 0; font-size: 12px; color: #66736c; overflow-wrap: anywhere; }
