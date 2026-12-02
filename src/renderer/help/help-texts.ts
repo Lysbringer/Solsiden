@@ -27,11 +27,11 @@ export const helpTexts: Record<string, HelpText> = {
  'new-article': { title: 'Ny artikkel', body: 'Starter en ny, tom artikkel. Har du ulagrede endringer, blir du spurt før de forkastes.' },
  'open-settings': { title: 'Innstillinger', body: 'Åpner innstillingene, der du velger utseende, ser etter oppdateringer og kobler til DeepL og andre AI-tjenester.' },
  'library-search': { title: 'Søk i biblioteket', body: 'Skriv deler av en tittel for å finne en lagret artikkel. Listen under viser bare artiklene som passer.' },
- 'library-select': { title: 'Velg artikkel', body: 'Kryss av for å velge artikkelen, for eksempel for å slette flere samtidig. Hold Shift for å velge alle mellom to artikler.' },
+ 'library-select': { title: 'Velg flere artikler', body: 'Klikk på artiklene du vil velge. Klikk igjen for å fjerne en artikkel fra valget.' },
  'library-article': { title: 'Lagret artikkel', body: 'Åpner artikkelen fra biblioteket. Ctrl-klikk eller Shift-klikk velger artikler i stedet for å åpne dem.' },
  'library-delete': { title: 'Slett artikkel', body: 'Sletter denne artikkelen fra artikkelbiblioteket etter at du har bekreftet. Slettingen kan ikke angres i appen.' },
  'library-delete-selected': { title: 'Slett valgte', body: 'Sletter alle artiklene du har krysset av, etter at du har bekreftet.' },
- 'library-clear-selection': { title: 'Fjern valget', body: 'Fjerner alle avkrysninger i biblioteket uten å slette noe. Du kan også trykke ESC.' },
+ 'library-clear-selection': { title: 'Fjern valget', body: 'Fjerner alle markeringer i biblioteket uten å slette noe. Du kan også trykke ESC.' },
  // Toppen av artikkelen
  'save-status': { title: 'Lagringsstatus', body: 'Viser om artikkelen har ulagrede endringer. Solside lagrer aldri automatisk, så trykk «Lagre» når du vil beholde endringene.' },
  'update-download': { title: 'Last ned oppdatering', body: 'Laster ned den nye versjonen av Solside. Du kan fortsette å jobbe mens den lastes ned.' },

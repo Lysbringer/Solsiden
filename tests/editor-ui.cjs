@@ -7,6 +7,17 @@ test('two-column editor edits, formatting, undo, manual save, reopen and aligned
  const project={id:'demo',title:'Coastal research',url:'https://example.com',updatedAt:new Date().toISOString(),schemaVersion:3,blocks,paragraphs:blocks.map(b=>({id:b.id,original:b.original.text.map(s=>s.text).join(''),translation:''}))};
  await page.addInitScript(project=>{window.savedProjects=[project];window.saveCount=0;window.desktop={list:async()=>structuredClone(window.savedProjects),settings:async()=>({provider:'OpenAI',hasKey:false}),setDirty:()=>{},onCloseCheck:()=>()=>{},save:async p=>{window.saveCount++;window.savedProjects=[structuredClone(p)];return structuredClone(p)}}},project);
  await page.goto('http://127.0.0.1:'+port);await page.locator('.library .article:not(.library-draft)').filter({hasText:'Coastal research'}).click();
+ const scrollbarStyle=await page.addStyleTag({content:'.workspace::-webkit-scrollbar { width: 8px; }'});
+ for (const width of [1000, 1366]) {
+  await page.setViewportSize({width, height:900});
+  await page.locator('aside').evaluate(sidebar=>Promise.all(sidebar.getAnimations().map(animation=>animation.finished)));
+  await page.waitForFunction(()=>{
+   const heading=document.querySelector('.language-heading + .language-heading');
+   const cell=document.querySelector('.article-cell + .article-cell');
+   return Math.abs(heading.getBoundingClientRect().left-cell.getBoundingClientRect().left)<1;
+  });
+ }
+ await scrollbarStyle.evaluate(style=>style.remove());
  const original=page.getByRole('textbox',{name:'Engelsk avsnitt',exact:true}).first();const norwegian=page.getByRole('textbox',{name:'Norsk avsnitt',exact:true}).first();
  await original.click();await page.keyboard.press('End');await page.keyboard.type(' with new findings.');assert(await original.locator('strong').count());assert.equal(await original.locator('a').getAttribute('href'),'https://example.com/report');
  await norwegian.click();await page.keyboard.type('Norske forskere har undersøkt kysten.');await page.keyboard.press('Control+z');assert.equal((await norwegian.innerText()).trim(),'');await page.keyboard.press('Control+Shift+z');assert((await norwegian.innerText()).includes('Norske forskere'));

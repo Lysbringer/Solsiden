@@ -1,4 +1,4 @@
-import React, {useEffect,useRef,useState} from 'react';
+import React, {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useEditor,EditorContent} from '@tiptap/react';
 import {Extension} from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -24,10 +24,24 @@ function BlockEditor({block,side,onEdit,children}:{block:ContentBlock;side:'orig
 }
 export function ArticleEditor({blocks,sessionKey,onEdit,onAdd}:{blocks:ContentBlock[];sessionKey:string;onEdit:(id:string,side:'original'|'translation',text:Inline[])=>void;onAdd:()=>void}) {
  const workspace = useRef<HTMLElement>(null);
+ const rows = useRef<HTMLDivElement>(null);
  const [deepL, setDeepL] = useState<{session: string; id: string; source: string; scroll: number}>();
  const [split, setSplit] = useState(40);
  const activeBlock = deepL?.session === sessionKey ? flattenBlocks(blocks).find(block => block.id === deepL.id) : undefined;
  const activeId = activeBlock?.id;
+ useLayoutEffect(() => {
+  const articleRows = rows.current;
+  const main = workspace.current?.closest('main');
+  if (!articleRows || !main) return;
+  const observer = new ResizeObserver(([entry]) => {
+   main.style.setProperty('--article-column-width', entry.contentRect.width / 2 + 'px');
+  });
+  observer.observe(articleRows);
+  return () => {
+   observer.disconnect();
+   main.style.removeProperty('--article-column-width');
+  };
+ }, [sessionKey]);
  function setDivider(percent: number) { setSplit(Math.min(80, Math.max(20, percent))); }
  function closeDeepL() {
   const scroll = deepL?.scroll ?? 0;
@@ -57,7 +71,7 @@ export function ArticleEditor({blocks,sessionKey,onEdit,onAdd}:{blocks:ContentBl
  };
  return <section ref={workspace} className={'workspace article-editor' + (activeId ? ' deepl-open' : '')} aria-label="Artikkelredigering"
   style={activeId ? {gridTemplateRows: `minmax(0, ${split}fr) 10px minmax(0, ${100 - split}fr)`} : undefined}>
-  <div key={sessionKey} className="article-rows" role={activeId ? 'region' : undefined} aria-label={activeId ? 'Aktivt avsnitt' : undefined}>{blocks.map(render)}</div>
+  <div ref={rows} key={sessionKey} className="article-rows" role={activeId ? 'region' : undefined} aria-label={activeId ? 'Aktivt avsnitt' : undefined}>{blocks.map(render)}</div>
   {activeId ? <>
    <div className="deepl-split-divider" role="separator" data-help="deepl-divider" aria-label="Endre størrelsen på artikkelen og DeepL" aria-orientation="horizontal"
     aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(split)} tabIndex={0}
