@@ -6,6 +6,7 @@ import type {ContentBlock,Inline} from '../shared/project';
 import {flattenBlocks,isUntitled} from '../shared/project';
 import {toRichDocument,fromRichDocument} from '../shared/rich-text';
 import {Icon} from './ExtractionLoading';
+import {TrashIcon} from './DeleteArticleDialog';
 import {PreviewImage} from './ExtractionPreview';
 import {DeepLPanel} from './DeepLPanel';
 import {ContextHeadline} from './ContextHeadline';
@@ -22,7 +23,7 @@ function BlockEditor({block,side,onEdit,children}:{block:ContentBlock;side:'orig
   {children}
  </div>;
 }
-export function ArticleEditor({blocks,sessionKey,onEdit,onAdd}:{blocks:ContentBlock[];sessionKey:string;onEdit:(id:string,side:'original'|'translation',text:Inline[])=>void;onAdd:()=>void}) {
+export function ArticleEditor({blocks,sessionKey,onEdit,onAdd,onDeleteParagraph}:{blocks:ContentBlock[];sessionKey:string;onEdit:(id:string,side:'original'|'translation',text:Inline[])=>void;onAdd:()=>void;onDeleteParagraph:(id:string)=>void}) {
  const workspace = useRef<HTMLElement>(null);
  const rows = useRef<HTMLDivElement>(null);
  const [deepL, setDeepL] = useState<{session: string; id: string; source: string; scroll: number}>();
@@ -61,6 +62,8 @@ export function ArticleEditor({blocks,sessionKey,onEdit,onAdd}:{blocks:ContentBl
   return <div className={'aligned-row' + (open ? ' deepl-active-row' : '')} data-block-id={block.id} key={block.id}>
    <BlockEditor block={block} side="original" onEdit={onEdit}/>
    <BlockEditor block={block} side="translation" onEdit={onEdit}>
+    {block.kind === 'paragraph' && !open &&
+     <button type="button" className="paragraph-delete" data-help="delete-paragraph" aria-label="Slett avsnitt" title="Slett avsnitt" onClick={() => onDeleteParagraph(block.id)}><TrashIcon/></button>}
     {block.kind === 'headline' && source.trim() && !isUntitled(source) && headlineContext &&
      <ContextHeadline headline={block.original.text} context={headlineContext} onAccept={text => onEdit(block.id, 'translation', text)}/>}
    </BlockEditor>

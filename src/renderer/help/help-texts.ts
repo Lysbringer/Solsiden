@@ -69,6 +69,7 @@ export const helpTexts: Record<string, HelpText> = {
  'editor-translation-subheading': { title: 'Norsk mellomtittel', body: 'Skriv eller rett den norske mellomtittelen her.' },
  'editor-original-caption': { title: 'Original bildetekst (engelsk)', body: 'Den engelske bildeteksten til bildet over.' },
  'editor-translation-caption': { title: 'Norsk bildetekst', body: 'Skriv eller rett den norske bildeteksten her.' },
+ 'delete-paragraph': { title: 'Slett avsnitt', body: 'Fjerner avsnittet i begge språk etter bekreftelse. Lagre artikkelen for å beholde endringen.' },
  'add-paragraph': { title: 'Legg til avsnitt', body: 'Legger til et nytt, tomt avsnittspar nederst i artikkelen, med engelsk til venstre og norsk til høyre.' },
  'headline-suggest': { title: 'Foreslå tittel ut fra sammenhengen', body: 'Ber DeepL om et forslag til norsk tittel som tar hensyn til ingressen og de første avsnittene. Du velger selv om du vil bruke forslaget.' },
  'headline-use': { title: 'Bruk tittel', body: 'Setter inn den foreslåtte tittelen i det norske tittelfeltet. Husk å lagre etterpå.' },

@@ -332,3 +332,8 @@ main:has(.deepl-open) .columns .translation-tools { display: none; }
 [data-theme="dark"] .article-editor { --article-rule: var(--dark-border); --article-paper: #32312c; }
 [data-theme="dark"] .article-editor .shared-image .preview-image { background-color: var(--dark-surface); }
 [data-theme="dark"] .language-heading + .language-heading { border-color: var(--dark-border); }
+
+.block-paragraph:has(.paragraph-delete) { position: relative; padding-right: 34px; }
+.paragraph-delete { position: absolute; top: 0; right: 3px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; opacity: 0; }
+.aligned-row:hover .paragraph-delete, .aligned-row:focus-within .paragraph-delete { opacity: 1; }
+@media (hover: none) { .paragraph-delete { opacity: 1; } }

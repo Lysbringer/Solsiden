@@ -33,6 +33,19 @@ test('two-column editor edits, formatting, undo, manual save, reopen and aligned
  await page.getByRole('button',{name:'Lagre',exact:true}).click();await page.waitForFunction(()=>window.saveCount===1);await page.getByRole('button',{name:'Ny artikkel'}).click();await page.locator('.library .article:not(.library-draft)').filter({hasText:'Corrected research headline'}).click();assert((await page.getByRole('textbox',{name:'Norsk avsnitt',exact:true}).first().innerText()).includes('Norske forskere'));assert(await page.getByRole('textbox',{name:'Engelsk avsnitt',exact:true}).first().locator('strong').count());
  assert.equal(await page.locator('#url').count(),0);
  await page.screenshot({path:path.join(os.tmpdir(),'bokmal-editor.png')});
+ const row=page.locator('[data-block-id="b2"]');
+ const remove=row.getByRole('button',{name:'Slett avsnitt'});
+ await row.hover();await remove.click();
+ const dialog=page.getByRole('dialog',{name:'Slette avsnittet?'});
+ await dialog.getByRole('button',{name:'Avbryt'}).click();
+ assert.equal(await row.count(),1);
+ await row.hover();await remove.click();await dialog.getByRole('button',{name:'Slett avsnitt'}).click();
+ assert.equal(await row.count(),0);assert.equal(await page.evaluate(()=>window.saveCount),1);
+ await page.getByRole('button',{name:'Lagre',exact:true}).click();
+ await page.waitForFunction(()=>window.saveCount===2);
+ const saved=await page.evaluate(()=>window.savedProjects[0]);
+ assert(!saved.blocks.some(block=>block.id==='b2'));assert(!saved.paragraphs.some(paragraph=>paragraph.id==='b2'));
+
  }finally{await browser.close();await server.close();}
 });
 

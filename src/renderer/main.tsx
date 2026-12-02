@@ -21,7 +21,7 @@ import { AIServicesSettings } from './AIServicesSettings';
 import { HelpLayer, HelpToggle, useHelpMode } from './help/HelpMode';
 import type { AIServiceId, AIServiceInfo } from '../shared/types';
 import { editBlock, editorProject } from '../shared/rich-text';
-import { flattenBlocks, normalizeProject, type Inline, EditorSession, UNTITLED_TITLE, isUntitled, displayTitle } from '../shared/project';
+import { flattenBlocks, normalizeProject, type Inline, type ContentBlock, EditorSession, UNTITLED_TITLE, isUntitled, displayTitle } from '../shared/project';
 type Theme = 'light' | 'dark';
 const fresh = (): Project => ({ id: crypto.randomUUID(), title: UNTITLED_TITLE, url: '', paragraphs: [{ id: crypto.randomUUID(), original: '', translation: '' }], updatedAt: '' });
 function App() {
@@ -225,6 +225,28 @@ function App() {
  }
  const blocks=editorProject(project).blocks!;
  function changeBlock(id:string,side:'original'|'translation',text:Inline[]) { change(editBlock(session.current.project,id,side,text)); }
+ function askDeleteParagraph(id: string) {
+  setConfirmation({
+   title: 'Slette avsnittet?',
+   detail: 'Både den engelske teksten og den norske oversettelsen fjernes.',
+   action: 'Slett avsnitt',
+   run: () => {
+    const next = normalizeProject(session.current.project);
+    function removeFrom(blocks: ContentBlock[]): ContentBlock[] {
+     return blocks.filter(block => {
+      if (block.kind === 'factbox') {
+       block.children = removeFrom(block.children ?? []);
+       return block.children.length > 0;
+      }
+      return block.id !== id;
+     });
+    }
+    next.blocks = removeFrom(next.blocks!);
+    next.paragraphs = next.paragraphs.filter(paragraph => paragraph.id !== id);
+    change(next);
+   },
+  });
+ }
  function addBlock() { const next=normalizeProject(session.current.project);const id=crypto.randomUUID();next.blocks!.push({id,kind:'paragraph',original:{text:[]},translation:{text:[]}});next.paragraphs.push({id,original:'',translation:''});change(next); }
  const newArticle = () => open(fresh());
  const openSettings = () => showSettings(true);
@@ -262,7 +284,7 @@ function App() {
   {translationError&&<div className="extraction-error" role="alert"><strong>Oversettelse</strong><p>{translationError}</p></div>}{deleteError&&!deleteTarget&&<div className="extraction-error" role="alert"><strong>Sletting</strong><p>{deleteError}</p></div>}{saveError&&!saveAsOpen&&<div className="extraction-error" role="alert"><strong>Lagring</strong><p>{saveError}</p></div>}{extractionError&&<div className="extraction-error" role="alert"><strong>Kunne ikke hente artikkelen</strong><p>{extractionError}</p><small>Sjekk nettadressen og nettforbindelsen. Solside omgår ikke tilgangssperrer.</small><button data-help="retry-extraction" disabled={loading} onClick={loadArticle}>Prøv å hente på nytt</button></div>}<div className="columns">
    <div className="language-heading"><h3>Original (engelsk)</h3></div>
    <div className="language-heading"><h3>Norsk oversettelse</h3><div className="translation-tools"><button disabled={translating||loading||saving} onClick={()=>{const draft=prepareTranslation();setChatTranslation(draft&&{rows:draft.rows,apply:draft.applySpans});}} data-help="ai-chat">AI Chat</button><button className="deepl-primary" data-help="deepl-translate" disabled={translating||loading||saving} title="Oversetter alle tomme norske felt med DeepL" onClick={()=>void translate()}>{translating ? "Oversetter …" : "Oversett med DeepL"}</button><AITranslateMenu services={aiServices} disabled={translating||loading||saving} onPick={id=>void translate(id)}/></div></div>
-  </div><div className="article-workspace-shell" aria-busy={loading}><div className="editor-container" inert={loading}><ArticleEditor blocks={blocks} sessionKey={String(session.current.generation)} onEdit={changeBlock} onAdd={addBlock}/></div>{loading&&<ExtractionLoading cancelling={cancelling} onCancel={cancelExtraction}/>}</div><footer className="editor-status"><span className="editor-message">{message}</span><DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/><span>{project.paragraphs.length} avsnitt</span></footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}<HelpLayer active={help.active} onExit={help.exit}/>{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}{preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{finishedOpen && <FinishedArticlePreview project={session.current.project} onClose={()=>setFinishedOpen(false)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Innstillinger" className="modal"><div className="modal-title"><h2>Innstillinger</h2><HelpToggle active={help.active} onToggle={toggleHelp}/></div>
+  </div><div className="article-workspace-shell" aria-busy={loading}><div className="editor-container" inert={loading}><ArticleEditor blocks={blocks} sessionKey={String(session.current.generation)} onEdit={changeBlock} onAdd={addBlock} onDeleteParagraph={askDeleteParagraph}/></div>{loading&&<ExtractionLoading cancelling={cancelling} onCancel={cancelExtraction}/>}</div><footer className="editor-status"><span className="editor-message">{message}</span><DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/><span>{project.paragraphs.length} avsnitt</span></footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}<HelpLayer active={help.active} onExit={help.exit}/>{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}{preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{finishedOpen && <FinishedArticlePreview project={session.current.project} onClose={()=>setFinishedOpen(false)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Innstillinger" className="modal"><div className="modal-title"><h2>Innstillinger</h2><HelpToggle active={help.active} onToggle={toggleHelp}/></div>
    <label>Utseende
     <select data-help="theme-select" value={theme} onChange={event => setTheme(event.target.value === "dark" ? "dark" : "light")}>
      <option value="light">Lys</option>
