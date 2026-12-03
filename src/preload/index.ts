@@ -31,6 +31,7 @@ const api: DesktopAPI = {
  aiModels: id => ipcRenderer.invoke('ai:models', id),
  translateWithAI: (id, rows) => ipcRenderer.invoke('ai:translate', id, rows),
  openDeepLPage: url => ipcRenderer.invoke('shell:open-deepl', url),
+ sendFeedback: input => ipcRenderer.invoke('feedback:send', input),
  fetchFinishedPictures: (session, pictures) => ipcRenderer.invoke('finished:pictures', session, pictures),
  onFinishedPicture: listener => { const relay = (_event: unknown, update: FinishedPictureUpdate) => listener(update); ipcRenderer.on('finished:picture', relay); return () => ipcRenderer.removeListener('finished:picture', relay); },
  closeFinishedPictures: session => ipcRenderer.invoke('finished:close', session),

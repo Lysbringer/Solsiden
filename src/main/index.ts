@@ -13,6 +13,7 @@ import { UpdateController } from './update-controller';
 import { isDeepLPageUrl } from './deepl-links';
 import { createSettingsStore, SettingsKeyError, type SettingsStore } from './settings-store';
 import { fetchDeepLUsage } from './deepl-usage';
+import { feedbackEndpoint, sendFeedback } from './feedback';
 const appData = app.getPath('appData');
 const testProfile = process.env.BOKMAL_TEST_USER_DATA;
 const articleProfile = testProfile || path.join(appData, app.isPackaged ? 'Solside' : 'Solside Developer Edition');
@@ -364,6 +365,11 @@ else app.whenReady().then(async () => {
   await shell.openExternal(url);
  });
  // END TASK 4
+ const feedbackRelay = (!app.isPackaged && process.env.SOLSIDE_FEEDBACK_ENDPOINT) || feedbackEndpoint;
+ ipcMain.handle('feedback:send', (event, input: unknown) => {
+  trusted(event);
+  return sendFeedback(feedbackRelay, input);
+ });
  // Ask the renderer for its current session state on every close. A stale
  // asynchronous dirty notification must never authorize closing the window.
  let allowClose = false, closeToken = 0, closeTimer: ReturnType<typeof setTimeout> | undefined;

@@ -7,6 +7,7 @@ import './style.css';
 import {ArticleLibrary} from './ArticleLibrary';
 import {DeleteArticleDialog} from './DeleteArticleDialog';
 import { SaveAsDialog } from './SaveAsDialog';
+import { FeedbackDialog } from './FeedbackDialog';
 import { Icon, ExtractionLoading } from './ExtractionLoading';
 import { ExtractionPreview } from './ExtractionPreview';
 import { FinishedArticlePreview } from './FinishedArticlePreview';
@@ -39,6 +40,7 @@ function App() {
  const [saving,setSaving]=useState(false);
  const [saveError,setSaveError]=useState('');
  const [settings, showSettings] = useState(false);
+ const [feedbackOpen, setFeedbackOpen] = useState(false);
  const update = useUpdateState();
  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('solside.theme') === 'dark' ? 'dark' : 'light');
  useEffect(() => {
@@ -312,7 +314,11 @@ function App() {
    <button type="button" className="new sidebar-rail-action" data-help="new-article" aria-label="Ny artikkel" title="Ny artikkel" onClick={newArticle}><Icon name="plus"/></button>
    <button type="button" className="sidebar-toggle sidebar-rail-action sidebar-rail-settings" data-help="open-settings" aria-label="Innstillinger" title="Innstillinger" onClick={openSettings}><span aria-hidden="true">⚙</span></button>
   </div>}
-  <div id="sidebar-content" className="sidebar-content" hidden={sidebarCollapsed}><p className="muted">Din lokale arbeidsplass for oversettelse</p><button className="new" data-help="new-article" onClick={newArticle}>＋ Ny artikkel</button><h4>ARTIKKELBIBLIOTEK <span>{library.length}</span></h4><input data-help="library-search" aria-label="Søk i biblioteket" placeholder="Søk i lagrede artikler…" value={query} onChange={e => setQuery(e.target.value)}/><ArticleLibrary articles={library} activeId={project.id} draft={library.some(item=>item.id===project.id) ? undefined : project} query={query} busy={saving||deleting} onOpen={open} onDelete={targets=>{if(session.current.saving||deletingRef.current)return;setDeleteError('');setDeleteTarget(targets);}}/><button data-help="open-settings" onClick={openSettings}>⚙ Innstillinger</button><small className="local">● Lagres lokalt</small></div></aside><main>
+  <div id="sidebar-content" className="sidebar-content" hidden={sidebarCollapsed}><p className="muted">Din lokale arbeidsplass for oversettelse</p><button className="new" data-help="new-article" onClick={newArticle}>＋ Ny artikkel</button><h4>ARTIKKELBIBLIOTEK <span>{library.length}</span></h4><input data-help="library-search" aria-label="Søk i biblioteket" placeholder="Søk i lagrede artikler…" value={query} onChange={e => setQuery(e.target.value)}/><ArticleLibrary articles={library} activeId={project.id} draft={library.some(item=>item.id===project.id) ? undefined : project} query={query} busy={saving||deleting} onOpen={open} onDelete={targets=>{if(session.current.saving||deletingRef.current)return;setDeleteError('');setDeleteTarget(targets);}}/>
+   <button data-help="open-settings" onClick={openSettings}>⚙ Innstillinger</button>
+   <button type="button" className="sidebar-feedback" data-help="open-feedback" onClick={() => setFeedbackOpen(true)}>Meld feil eller send forslag</button>
+   <small className="local">● Lagres lokalt</small>
+  </div></aside><main>
   {window.desktop.isDeveloperEdition && <div className="developer-edition-banner">Utviklerutgave</div>}
   <UpdateBanner state={update}/>
   <header className="article-header">
@@ -348,6 +354,7 @@ function App() {
    <span>{project.paragraphs.length} avsnitt</span>
   </footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}<HelpLayer active={help.active} onExit={help.exit}/>{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}
   {welcomeOpen && <WelcomeGuide onClose={() => setWelcomeOpen(false)}/>}
+  {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)}/>}
   {preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{finishedOpen && <FinishedArticlePreview project={session.current.project} onClose={()=>setFinishedOpen(false)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Innstillinger" className="modal"><div className="modal-title"><h2>Innstillinger</h2><HelpToggle active={help.active} onToggle={toggleHelp}/></div>
    <label>Utseende
     <select data-help="theme-select" value={theme} onChange={event => setTheme(event.target.value === "dark" ? "dark" : "light")}>

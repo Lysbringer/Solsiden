@@ -38,7 +38,11 @@ test('main screen and dialogs are Norwegian and every control has a help text',a
  // Collapsed sidebar rail.
  await page.locator('.sidebar-top .sidebar-toggle').click();await check('collapsed sidebar');await page.locator('.sidebar-top .sidebar-toggle').click();
  // Settings dialog.
- await page.locator('#sidebar-content > button:not(.new)').click();await page.locator('.modal').waitFor();await check('settings');await page.locator('[data-help="settings-close"]').click();
+ await page.locator('#sidebar-content').getByRole('button',{name:'Innstillinger'}).click();await page.locator('.modal').waitFor();await check('settings');await page.locator('[data-help="settings-close"]').click();
+ // Feedback dialog.
+ await page.getByRole('button',{name:'Meld feil eller send forslag'}).click();
+ const feedback=page.getByRole('dialog',{name:'Tilbakemelding'});
+ await feedback.waitFor();await check('feedback dialog');await page.keyboard.press('Escape');await feedback.waitFor({state:'detached'});
  // Delete dialog.
  await page.locator('.delete-action').first().click();await page.locator('dialog[open]').waitFor();await check('delete dialog');await page.keyboard.press('Escape');await page.locator('dialog[open]').waitFor({state:'detached'});
  // Save As dialog.

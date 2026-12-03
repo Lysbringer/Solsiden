@@ -59,6 +59,7 @@ export interface DesktopAPI {
  aiModels(id: AIServiceId): Promise<string[]>;
  translateWithAI(id: AIServiceId, rows: string[][]): Promise<string[][]>;
  openDeepLPage(url: string): Promise<void>;
+ sendFeedback(input: import('./feedback').FeedbackSubmission): Promise<import('./feedback').FeedbackResult>;
  /** «Ferdig artikkel»: starts fetching the pictures; progress arrives through onFinishedPicture. */
  fetchFinishedPictures(session: string, pictures: { id: string; candidates: string[] }[]): Promise<void>;
  onFinishedPicture(listener: (update: FinishedPictureUpdate) => void): () => void;

@@ -1,5 +1,12 @@
 export interface HelpText { title: string; body: string }
 export const helpTexts: Record<string, HelpText> = {
+ 'open-feedback': { title: 'Meld feil eller send forslag', body: 'Åpner skjemaet for å sende en feilmelding eller et forslag fra Solside.' },
+ 'feedback-name': { title: 'Navn', body: 'Skriv navnet ditt slik at utvikleren vet hvem tilbakemeldingen kommer fra.' },
+ 'feedback-email': { title: 'E-postadresse', body: 'Vi bruker adressen til å sende en bekreftelse og eventuelt svare på tilbakemeldingen.' },
+ 'feedback-subject': { title: 'Emne', body: 'Gi feilen eller forslaget en kort tittel.' },
+ 'feedback-message': { title: 'Melding', body: 'Beskriv feilen eller forslaget ditt. Hvis du melder en feil, fortell gjerne hva du gjorde da den oppstod.' },
+ 'feedback-send': { title: 'Send tilbakemelding', body: 'Sender meldingen til utvikleren av Solside.' },
+ 'feedback-close': { title: 'Lukk tilbakemelding', body: 'Lukker skjemaet for tilbakemelding.' },
  'help-toggle': { title: 'Hjelpemodus', body: 'Slå på hjelpemodus, og klikk så på en knapp eller et felt for å få en forklaring. Ingenting blir utført mens hjelpemodus er på. Trykk ESC for å avslutte.' },
  'deepl-usage': { title: 'DeepL-forbruk', body: 'Viser hvor mange tegn du har brukt av kvoten din hos DeepL. Klikk for å oppdatere tallet. Hvis DeepL ikke er koblet til, kan du trykke her for å komme i gang.' },
  'deepl-guide-open-site': { title: 'Åpne DeepL', body: 'Åpner DeepL sin nettside i nettleseren din, slik at du kan opprette en gratis konto og hente nøkkelen din.' },

@@ -6,8 +6,8 @@ async function closeWelcomeGuide(page, hide = false) {
  await guide.getByRole('button', { name: 'Lukk', exact: true }).click();
  await page.locator('dialog.welcome-guide').waitFor({ state: 'detached' });
 }
-async function launch(directory, guide = 'close') {
- const env = { ...process.env, BOKMAL_TEST_USER_DATA: directory };
+async function launch(directory, guide = 'close', envOverrides = {}) {
+ const env = { ...process.env, BOKMAL_TEST_USER_DATA: directory, ...envOverrides };
  delete env.ELECTRON_RUN_AS_NODE;
  const app = await _electron.launch({ args: [path.resolve('tests/support/electron-harness.cjs')], env, timeout: 20000 });
  const page = await app.firstWindow();
@@ -17,6 +17,53 @@ async function launch(directory, guide = 'close') {
  return { app, page };
 }
 async function type(editor,page,text,replace=false){await editor.click();if(replace)await page.keyboard.press('Control+a');await page.keyboard.type(text);assert((await editor.innerText()).includes(text));assert(await editor.evaluate(e=>e.contains(document.activeElement)));assert(await page.evaluate(()=>document.hasFocus()));}
+
+test('Windows Electron sends feedback from the app and keeps the message if delivery is unconfirmed', {
+ skip: process.platform !== 'win32',
+ timeout: 60000,
+}, async () => {
+ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'solside-feedback-'));
+ let running;
+ try {
+  const endpoint = 'https://script.google.com/macros/s/test-feedback/exec';
+  running = await launch(directory, 'close', { SOLSIDE_FEEDBACK_ENDPOINT: endpoint });
+  const { app, page } = running;
+  await app.evaluate((_, endpoint) => {
+   const fetch = globalThis.fetch;
+   globalThis.feedbackRequests = [];
+   globalThis.fetch = (url, options) => {
+    if (url !== endpoint) return fetch(url, options);
+    globalThis.feedbackRequests.push(JSON.parse(options.body));
+    return Promise.resolve(Response.json({ ok: globalThis.feedbackRequests.length === 2, confirmationSent: true }));
+   };
+  }, endpoint);
+  await page.getByRole('button', { name: 'Meld feil eller send forslag' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tilbakemelding' });
+  const send = dialog.getByRole('button', { name: 'Send tilbakemelding' });
+  assert.equal(await send.isEnabled(), false);
+  await dialog.getByLabel('Navn').fill('Åse');
+  await dialog.getByLabel('E-postadresse').fill('ase@example.com');
+  await dialog.getByLabel('Emne').fill('Forslag');
+  const message = dialog.getByLabel('Melding');
+  await message.fill('  Æ, ø og å\nTestmelding.  ');
+  await send.click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await message.inputValue(), '  Æ, ø og å\nTestmelding.  ');
+  await send.click();
+  await dialog.getByText('Tilbakemeldingen er sendt.').waitFor();
+  const [first, retry] = await app.evaluate(() => globalThis.feedbackRequests);
+  assert.equal(first.name, 'Åse');
+  assert.equal(first.email, 'ase@example.com');
+  assert.equal(first.subject, 'Forslag');
+  assert.equal(first.message, 'Æ, ø og å\nTestmelding.');
+  assert.match(first.id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(retry, first);
+ } finally {
+  await running?.app.close();
+  assert.equal(path.dirname(path.resolve(directory)), path.resolve(os.tmpdir()));
+  fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+ }
+});
 async function save(page){await page.getByRole('button',{name:'Lagre',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.badge')?.textContent.includes('Alle endringer er lagret'));}
 async function saveAs(page,name){await page.getByRole('button',{name:'Lagre som',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Lagre som',exact:true});await dialog.getByLabel('Artikkelnavn').fill(name);await page.screenshot({path:path.join(os.tmpdir(),'bokmal-save-as-dialog.png')});await dialog.getByRole('button',{name:'Lagre kopi',exact:true}).click();await dialog.waitFor({state:'detached'});await page.locator('.library .selected:not(.library-draft)').filter({hasText:name}).waitFor();return page.evaluate(()=>window.desktop.list());}
 
