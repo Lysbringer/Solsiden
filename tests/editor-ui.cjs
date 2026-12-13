@@ -56,7 +56,7 @@ test('two-column editor edits, formatting, undo, manual save, reopen and aligned
 test('actual Swedish fact box renders in preview and aligned editable article',async()=>{
  const fs=require('node:fs');const {parseArticle}=require('../dist-electron/main/extraction/parser');const article=parseArticle(fs.readFileSync(path.join(__dirname,'fixtures/swedish-factbox.html'),'utf8'),'https://www.epochtimes.se/forberedde-is-dad-i-skolan-de-fortjanar-dodsstraff');
  const {createServer}=await import('vite');const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();const browser=await chromium.launch({headless:true});
- try{const page=await browser.newPage({viewport:{width:1366,height:900}});await page.addInitScript(article=>{window.savedProjects=[];window.desktop={list:async()=>structuredClone(window.savedProjects),settings:async()=>({provider:'OpenAI',hasKey:false}),setDirty:()=>{},onCloseCheck:()=>()=>{},extract:async()=>article,save:async p=>{window.savedProjects=[structuredClone(p)];return structuredClone(p)}}},article);await hideWelcomeGuide(page);await page.goto('http://127.0.0.1:'+server.httpServer.address().port);await page.locator('#url').fill(article.url);await page.getByRole('button',{name:'Last inn artikkel',exact:true}).click();await page.getByRole('button',{name:'Hent forhåndsvisning',exact:true}).click();const preview=page.locator('.preview-factbox');await preview.waitFor();assert.equal(await page.locator('.preview-factbox').count(),1);assert.equal(await preview.locator('.fact-label').textContent(),'Fakta');assert.equal(await preview.locator('.fact-title').innerText(),'Åtalet i korthet');assert((await preview.innerText()).includes('19–25 november'));await preview.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),'bokmal-fact-preview.png')});await page.getByRole('button',{name:'Godta artikkelen',exact:true}).click();await page.getByRole('button',{name:'Forkast og godta'}).click();const box=page.locator('.editor-factbox');await box.waitFor();assert.equal(await box.locator('.aligned-row').count(),8);await box.getByRole('textbox',{name:'Norsk avsnitt',exact:true}).first().fill('Norske opplysninger om tiltalen.');await box.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),'bokmal-fact-editor.png')});await page.getByRole('button',{name:'Lagre',exact:true}).click();await page.getByRole('button',{name:'Ny artikkel'}).click();await page.locator('.library .article:not(.library-draft)').filter({hasText:article.title}).click();assert.equal(await page.locator('.editor-factbox').count(),1);assert((await page.locator('.editor-factbox').innerText()).includes('Norske opplysninger'));}finally{await browser.close();await server.close();}
+ try{const page=await browser.newPage({viewport:{width:1366,height:900}});await page.addInitScript(article=>{window.savedProjects=[];window.desktop={list:async()=>structuredClone(window.savedProjects),settings:async()=>({provider:'OpenAI',hasKey:false}),setDirty:()=>{},onCloseCheck:()=>()=>{},extract:async()=>article,save:async p=>{window.savedProjects=[structuredClone(p)];return structuredClone(p)}}},article);await hideWelcomeGuide(page);await page.goto('http://127.0.0.1:'+server.httpServer.address().port);await page.locator('#url').fill(article.url);await page.getByRole('button',{name:'Last inn artikkel',exact:true}).click();const preview=page.locator('.preview-factbox');await preview.waitFor();assert.equal(await page.locator('.preview-factbox').count(),1);assert.equal(await preview.locator('.fact-label').textContent(),'Fakta');assert.equal(await preview.locator('.fact-title').innerText(),'Åtalet i korthet');assert((await preview.innerText()).includes('19–25 november'));await preview.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),'bokmal-fact-preview.png')});await page.getByRole('button',{name:'Godta artikkelen',exact:true}).click();const box=page.locator('.editor-factbox');await box.waitFor();assert.equal(await box.locator('.aligned-row').count(),8);await box.getByRole('textbox',{name:'Norsk avsnitt',exact:true}).first().fill('Norske opplysninger om tiltalen.');await box.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),'bokmal-fact-editor.png')});await page.getByRole('button',{name:'Lagre',exact:true}).click();await page.getByRole('button',{name:'Ny artikkel'}).click();await page.locator('.library .article:not(.library-draft)').filter({hasText:article.title}).click();assert.equal(await page.locator('.editor-factbox').count(),1);assert((await page.locator('.editor-factbox').innerText()).includes('Norske opplysninger'));}finally{await browser.close();await server.close();}
 });
 
 test('workspace loading overlay covers success failure cancellation and stale results without autosaving',async()=>{
@@ -125,10 +125,12 @@ async function withClipboardPage(projects, run) {
    window.desktop = {
     list: async () => structuredClone(window.clipboardProjects),
     setDirty: () => {}, onCloseCheck: () => () => {},
+    // Like the real store, saving stamps the time.
     save: async project => {
      window.clipboardSaves.push(structuredClone(project));
-     window.clipboardProjects = [project, ...window.clipboardProjects.filter(p => p.id !== project.id)];
-     return structuredClone(project);
+     const stored = {...structuredClone(project), updatedAt: new Date().toISOString()};
+     window.clipboardProjects = [stored, ...window.clipboardProjects.filter(p => p.id !== project.id)];
+     return structuredClone(stored);
     },
    };
   }, projects);
@@ -193,7 +195,7 @@ test('clipboard: Word title paste reuses the starter pair, reads styles and brea
   assert.deepEqual(await sourceRows(page).allTextContents(), ['Artikkel uten tittel', '']);
   assert.equal(await starter.getAttribute('data-block-id'), starterId);
   assert.equal(await starter.getByRole('textbox', {name: 'Engelsk avsnitt'}).count(), 1);
-  assert.match(await page.locator('[data-help="save-status"]').innerText(), /Alle endringer er lagret/);
+  assert.match(await page.locator('[data-help="save-status"]').innerText(), /Ikke lagret ennå/);
  });
 });
 
@@ -257,7 +259,9 @@ test('clipboard: web HTML replaces a middle selection, keeps formatting, and loc
   assert.equal(await page.evaluate(() => window.clipboardSaves.length), 1);
   await page.getByRole('button', {name: 'Lagre', exact: true}).click();
   await page.waitForFunction(() => window.clipboardSaves.length === 2);
-  assert.deepEqual(await page.evaluate(() => window.clipboardSaves[1]), before);
+  // Saving stamps a new time; everything else is exactly what was saved before the paste.
+  const withoutTime = ({updatedAt, ...project}) => project;
+  assert.deepEqual(withoutTime(await page.evaluate(() => window.clipboardSaves[1])), withoutTime(before));
   await untouched.press('Control+z');
   assert.equal(await untouched.innerText(), 'Urørt');
  });
@@ -502,7 +506,6 @@ test('the source language belongs to each article: an unsaved change, relabelled
   await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).waitFor();
   assert.equal(await language.inputValue(), 'en');
   await language.selectOption('sv');
-  await page.getByText('Ulagrede endringer', {exact: false}).waitFor();
   const paragraph = page.getByRole('textbox', {name: 'Svensk avsnitt', exact: true});
   assert.equal(await paragraph.getAttribute('data-placeholder'), 'Skriv svensk tekst…');
   assert.equal(await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).count(), 0);
@@ -510,11 +513,107 @@ test('the source language belongs to each article: an unsaved change, relabelled
   await page.getByRole('button', {name: 'Lagre', exact: true}).click();
   await page.getByText('Alle endringer er lagret', {exact: false}).waitFor();
   assert.equal(await page.evaluate(() => window.languageSaves.at(-1).sourceLanguage), 'sv');
+  // On a saved article, changing the language alone is an unsaved change.
+  await language.selectOption('en');
+  await page.getByText('Ulagrede endringer', {exact: false}).waitFor();
+  await language.selectOption('sv');
+  await page.getByRole('button', {name: 'Lagre', exact: true}).click();
+  await page.getByText('Alle endringer er lagret', {exact: false}).waitFor();
   await page.getByRole('button', {name: 'Ny artikkel'}).click();
   await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).waitFor();
   assert.equal(await language.inputValue(), 'en');
   await page.locator('.library .article:not(.library-draft)').filter({hasText: 'En svensk artikel'}).click();
   await page.getByRole('textbox', {name: 'Svensk avsnitt', exact: true}).waitFor();
   assert.equal(await language.inputValue(), 'sv');
+ });
+});
+
+// New articles: a saved article in the library, extraction that returns a loaded article, and the close check the main process asks.
+const savedArticle = {id: 'saved', title: 'Saved article', url: 'https://example.com/saved', updatedAt: '2026-12-12T09:00:00.000Z', schemaVersion: 4,
+ blocks: [{id: 'saved-text', kind: 'paragraph', original: {text: [{text: 'Saved text.'}]}, translation: {text: []}}],
+ paragraphs: [{id: 'saved-text', original: 'Saved text.', translation: ''}]};
+const loadedArticle = {title: 'Loaded article', url: 'https://example.com/loaded', method: 'http', warnings: [], blocks: [
+ {id: 'loaded-title', kind: 'headline', original: {text: [{text: 'Loaded article'}]}, translation: {text: []}},
+ {id: 'loaded-text', kind: 'paragraph', original: {text: [{text: 'Loaded text.'}]}, translation: {text: []}},
+]};
+async function withNewArticlePage(run) {
+ const {createServer} = await import('vite');
+ const server = await createServer({server: {host: '127.0.0.1', port: 0}});
+ await server.listen();
+ let browser;
+ try {
+  browser = await chromium.launch({headless: true});
+  const page = await browser.newPage({viewport: {width: 1366, height: 900}});
+  await page.addInitScript(({saved, loaded}) => {
+   window.articles = [saved];
+   window.desktop = {
+    list: async () => structuredClone(window.articles),
+    setDirty: () => {},
+    onCloseCheck: check => { window.closeCheck = check; return () => {}; },
+    extract: async () => structuredClone(loaded),
+    // Like the real store, saving stamps the time.
+    save: async project => {
+     const stored = {...structuredClone(project), updatedAt: new Date().toISOString()};
+     window.articles = [stored, ...window.articles.filter(p => p.id !== stored.id)];
+     return structuredClone(stored);
+    },
+   };
+  }, {saved: savedArticle, loaded: loadedArticle});
+  await hideWelcomeGuide(page);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).waitFor();
+  await run(page);
+ } finally {
+  await browser?.close();
+  await server.close();
+ }
+}
+async function expectSaveStatus(page, expected) {
+ const status = page.locator('[data-help="save-status"]');
+ await status.filter({hasText: expected}).waitFor({timeout: 5000}).catch(() => {});
+ assert.equal(await status.innerText(), expected);
+}
+
+test('a new article says it is not saved yet until it is saved', async () => {
+ await withNewArticlePage(async page => {
+  await expectSaveStatus(page, 'Ikke lagret ennå');
+  await page.locator('#url').fill('https://example.com/typed');
+  await expectSaveStatus(page, 'Ikke lagret ennå');
+  await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).fill('Worth keeping.');
+  await expectSaveStatus(page, '● Ulagrede endringer');
+  await page.getByRole('button', {name: 'Lagre', exact: true}).click();
+  await expectSaveStatus(page, '✓ Alle endringer er lagret');
+ });
+});
+
+test('loading an article into a new article without text asks no questions', async () => {
+ await withNewArticlePage(async page => {
+  await page.locator('#url').fill(loadedArticle.url);
+  await page.getByRole('button', {name: 'Last inn artikkel', exact: true}).click();
+  const preview = page.getByRole('dialog', {name: 'Forhåndsvisning av artikkelen', exact: true});
+  await preview.waitFor({timeout: 5000});
+  await preview.getByRole('button', {name: 'Godta artikkelen', exact: true}).click();
+  await page.locator('.article-identity h1').filter({hasText: loadedArticle.title}).waitFor({timeout: 5000});
+  await expectSaveStatus(page, '● Ulagrede endringer');
+ });
+});
+
+test('a new article without text is left without a question, but written text is protected', async () => {
+ await withNewArticlePage(async page => {
+  const url = page.locator('#url');
+  await url.fill('https://example.com/typed');
+  assert.equal(await page.evaluate(() => window.closeCheck()), false);
+  await page.getByRole('button', {name: 'Ny artikkel'}).click();
+  await page.waitForFunction(() => document.querySelector('#url')?.value === '', null, {timeout: 5000});
+  await url.fill('https://example.com/typed');
+  await page.locator('.library .article:not(.library-draft)').filter({hasText: savedArticle.title}).click();
+  await page.locator('.article-identity h1').filter({hasText: savedArticle.title}).waitFor({timeout: 5000});
+
+  await page.getByRole('button', {name: 'Ny artikkel'}).click();
+  await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).fill('Worth keeping.');
+  await expectSaveStatus(page, '● Ulagrede endringer');
+  assert.equal(await page.evaluate(() => window.closeCheck()), true);
+  await page.getByRole('button', {name: 'Ny artikkel'}).click();
+  await page.getByRole('dialog', {name: 'Forkaste ulagrede endringer?'}).waitFor({timeout: 5000});
  });
 });

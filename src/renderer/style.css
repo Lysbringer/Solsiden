@@ -50,6 +50,7 @@ button.deepl-row-trigger { display: none; grid-column: 1 / -1; }
 .article-header { gap: 12px; }
 .article-header h1 { min-width: 0; overflow-wrap: anywhere; }
 .article-header .badge { flex-shrink: 0; }
+.badge.not-saved { background: #eef1f5; color: #5f6c7b; }
 
 .article-sidebar { transition: width 180ms ease, padding 180ms ease; }
 .article-sidebar.is-collapsed { width: 56px; padding-inline: 9px; }
@@ -174,6 +175,12 @@ button.deepl-row-trigger { display: none; grid-column: 1 / -1; }
   background: #443619;
   color: #ffe0a0;
   border-color: #715925;
+}
+
+[data-theme="dark"] .badge.not-saved {
+  background: var(--dark-raised);
+  color: var(--dark-muted);
+  border-color: var(--dark-border);
 }
 
 [data-theme="dark"] :is(.article-cell, .extraction-preview .newspaper, textarea) {

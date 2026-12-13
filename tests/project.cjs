@@ -5,8 +5,12 @@ const os=require('node:os');
 const path=require('node:path');
 const init=require('sql.js');
 const {ProjectStore}=require('../dist-electron/main/project-store');
-const {EditorSession,normalizeProject}=require('../dist-electron/shared/project');
+const {EditorSession,normalizeProject,isBlankDraft}=require('../dist-electron/shared/project');
+const {editBlock:write}=require('../dist-electron/shared/rich-text');
 const article=()=>({id:'article',title:'News',url:'',updatedAt:'',paragraphs:[{id:'stable',original:'Hello',translation:'Hei'}]});
+// A new article as Solside opens it: the placeholder title and one empty paragraph.
+const blankArticle=()=>({id:'new',title:'Artikkel uten tittel',url:'',updatedAt:'',paragraphs:[{id:'body',original:'',translation:''}]});
+const text=value=>value?[{text:value}]:[];
 async function fixture(fn){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bokmal-test-'));const SQL=await init();const db=new SQL.Database();try{await fn({dir,SQL,db,file:path.join(dir,'projects.sqlite')});}finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}}
 test('manual save, reopen and Save As preserve original and stable IDs',()=>fixture(async({db,file,SQL})=>{const store=new ProjectStore(db,file);const session=new EditorSession(article());assert.equal(store.list().length,0);session.edit({...session.project,title:'Edited'});assert.equal(store.list().length,0);await session.save(async p=>store.save(p));assert.equal(session.dirty,false);const reopened=new SQL.Database(fs.readFileSync(file));try{assert.equal(new ProjectStore(reopened,file).list()[0].blocks[0].id,'stable');}finally{reopened.close();}await session.save(async p=>store.save(p),'copy','Copy');assert.equal(session.project.id,'copy');assert.equal(store.list().length,2);assert.equal(store.list().find(p=>p.id==='article').title,'Edited');}));
 test('legacy migration is non-destructive and structured content round-trips',()=>fixture(async({db,file})=>{const old=article();db.run('CREATE TABLE projects(id TEXT PRIMARY KEY,data TEXT)');db.run('INSERT INTO projects VALUES (?,?)',[old.id,JSON.stringify(old)]);const store=new ProjectStore(db,file);const loaded=store.list()[0];assert.equal(loaded.schemaVersion,4);assert.equal(JSON.parse(db.exec('SELECT data FROM projects')[0].values[0][0]).schemaVersion,undefined);loaded.blocks.push({id:'image',kind:'image',original:{text:[],image:{src:'https://example.com/a.jpg',alt:'Photo'},caption:[{text:'Caption',marks:['italic']}]},translation:{text:[]}});loaded.blocks[0].original.text=[{text:'Hello',marks:['bold'],href:'https://example.com'}];store.save(loaded);assert.deepEqual(store.list()[0].blocks,loaded.blocks);}));
@@ -38,3 +42,52 @@ test('an article keeps its source language through save and reopen, and an unkno
  try{assert.equal(new ProjectStore(reopened,file).list()[0].sourceLanguage,'sv');}finally{reopened.close();}
  assert.throws(()=>normalizeProject({...article(),sourceLanguage:'de'}),/language/);
 }));
+
+test('a new article stays blank until it gets text or is saved; a web address, a language and the placeholder title are not text',()=>{
+ const image={id:'photo',kind:'image',original:{text:[],image:{src:'https://example.com/a.jpg',alt:''}},translation:{text:[]}};
+ for(const [state,project,blank] of [
+  ['a new article',blankArticle(),true],
+  ['a web address and a chosen language',{...blankArticle(),url:'https://www.epochtimes.se/news',sourceLanguage:'sv'},true],
+  ['text written and deleted again',write(write(blankArticle(),'body','original',text('Hello')),'body','original',text('')),true],
+  ['a title written and deleted again',write(write(blankArticle(),'new:headline','original',text('News')),'new:headline','original',text('')),true],
+  ['a Norwegian title written and deleted again',write(write(blankArticle(),'new:headline','translation',text('Nyheter')),'new:headline','translation',text('')),true],
+  ['only spaces',write(blankArticle(),'body','original',text('   ')),true],
+  ['a title',write(blankArticle(),'new:headline','original',text('News')),false],
+  ['a title without a title block',{...blankArticle(),title:'News'},false],
+  ['source text',write(blankArticle(),'body','original',text('Hello')),false],
+  ['text only in the paragraph list',{...blankArticle(),paragraphs:[{id:'body',original:'Hello',translation:''}]},false],
+  ['only a Norwegian title',write(blankArticle(),'new:headline','translation',text('Nyheter')),false],
+  ['only a Norwegian translation',write(blankArticle(),'body','translation',text('Hei')),false],
+  ['an image',{...blankArticle(),blocks:[{id:'body',kind:'paragraph',original:{text:[]},translation:{text:[]}},image]},false],
+  ['saved once',{...blankArticle(),updatedAt:'2026-12-13T09:00:00.000Z'},false],
+ ])assert.equal(isBlankDraft(project),blank,state);
+});
+
+test('a blank new article is replaced or closed without a question, but text and a save in progress are protected',async()=>{
+ const blank=new EditorSession(blankArticle());
+ blank.edit({...blank.project,url:'https://example.com/news'});
+ assert.equal(blank.needsCloseWarning(),false);
+ let asked=0;
+ assert.equal(blank.open(article(),()=>{asked++;return false;}),true);
+ assert.equal(asked,0);
+ assert.equal(blank.project.id,'article');
+ const written=new EditorSession(blankArticle());
+ written.edit(write(written.project,'body','original',text('Hello')));
+ assert.equal(written.needsCloseWarning(),true);
+ assert.equal(written.open(article(),()=>false),false);
+ assert.equal(written.project.id,'new');
+ const saving=new EditorSession(blankArticle());
+ let finish;const pending=saving.save(p=>new Promise(resolve=>finish=()=>resolve({...p,updatedAt:'2026-12-13T09:00:00.000Z'})));
+ assert.equal(saving.needsCloseWarning(),true);
+ finish();await pending;
+});
+
+test('an article saved while it was being edited counts as saved, so emptying it is still an unsaved change',async()=>{
+ const session=new EditorSession(blankArticle());
+ session.edit(write(session.project,'body','original',text('Hello')));
+ let finish;const pending=session.save(p=>new Promise(resolve=>finish=()=>resolve({...p,updatedAt:'2026-12-13T09:00:00.000Z'})));
+ session.edit(write(session.project,'body','original',text('')));
+ finish();await pending;
+ assert.equal(session.needsCloseWarning(),true);
+ assert.equal(session.open(article(),()=>false),false);
+});

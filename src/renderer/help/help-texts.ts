@@ -46,7 +46,7 @@ export const helpTexts: Record<string, HelpText> = {
  'library-delete-selected': { title: 'Slett valgte', body: 'Sletter alle artiklene du har krysset av, etter at du har bekreftet.' },
  'library-clear-selection': { title: 'Fjern valget', body: 'Fjerner alle markeringer i biblioteket uten å slette noe. Du kan også trykke ESC.' },
  // Toppen av artikkelen
- 'save-status': { title: 'Lagringsstatus', body: 'Viser om artikkelen har ulagrede endringer. Solside lagrer aldri automatisk, så trykk «Lagre» når du vil beholde endringene.' },
+ 'save-status': { title: 'Lagringsstatus', body: 'Viser om artikkelen er lagret. «Ikke lagret ennå» vises på en ny artikkel som ikke har tekst. Den kan du lukke eller bytte ut uten å bli spurt. «Ulagrede endringer» betyr at noe i artikkelen ikke er lagret. Solside lagrer aldri automatisk, så trykk «Lagre» når du vil beholde endringene.' },
  'update-download': { title: 'Last ned oppdatering', body: 'Laster ned den nye versjonen av Solside. Du kan fortsette å jobbe mens den lastes ned.' },
  'update-install': { title: 'Start på nytt for å oppdatere', body: 'Lukker Solside, installerer den nye versjonen og starter appen igjen. Har du ulagrede endringer, blir du spurt først.' },
  'update-later': { title: 'Senere', body: 'Skjuler meldingen om oppdateringen for nå. Du finner den igjen under Innstillinger.' },

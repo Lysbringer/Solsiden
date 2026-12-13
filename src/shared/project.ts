@@ -10,6 +10,18 @@ export type BlockContent = { text: Inline[]; image?: { src: string; alt: string;
 export interface ContentBlock { children?: ContentBlock[]; factRole?: 'label' | 'title' | 'source' | 'list-item'; listStyle?: 'ordered' | 'unordered'; ordinal?: number; id: string; kind: 'factbox' | 'headline' | 'lead' | 'introduction' | 'paragraph' | 'subheading' | 'image' | 'caption'; original: BlockContent; translation: BlockContent }
 export function flattenBlocks(blocks:ContentBlock[]):ContentBlock[] { return blocks.flatMap(b=>b.kind==='factbox'?flattenBlocks(b.children??[]):[b]); }
 export function allBlocks(blocks:ContentBlock[]):ContentBlock[] {return blocks.flatMap(b=>[b,...allBlocks(b.children??[])]);}
+const plain = (spans: Inline[]) => spans.map(span => span.text).join('');
+const blank = (text: string) => !text.trim();
+// Until a title is written, the title holds the untitled placeholder.
+const blankTitle = (title: string) => blank(title) || isUntitled(title.trim());
+/** A new article that has never been saved and has no text yet, so nothing is lost by replacing or closing it.
+ * The web address and the source language are not text. */
+export function isBlankDraft(project: Project): boolean {
+ if (project.updatedAt || !blankTitle(project.title)) return false;
+ // The blocks as the editor shows them, with the text of the paragraph list.
+ return allBlocks(normalizeProject(project).blocks!).every(block => block.kind !== 'image' && blank(plain(block.translation.text)) &&
+  (block.kind === 'headline' ? blankTitle(plain(block.original.text)) : blank(plain(block.original.text))));
+}
 export function normalizeProject(input: Project): Project {
  if (!input || typeof input.id !== 'string' || typeof input.title !== 'string' || typeof input.url !== 'string' || !Array.isArray(input.paragraphs)) throw new Error('Invalid project');
  if (input.schemaVersion !== undefined && input.schemaVersion !== 2 && input.schemaVersion !== 3 && input.schemaVersion !== 4) throw new Error('Unsupported project version');
@@ -45,11 +57,13 @@ export class EditorSession {
  project: Project; dirty = false; revision = 0; generation = 0; saving = false;
  constructor(project: Project) { this.project = project; }
  edit(project: Project, dirty = true) { this.project = project; this.revision++; this.dirty = dirty; }
+ /** Unsaved changes worth a question before they are thrown away. A blank new article has none. */
+ hasUnsavedWork() { return this.dirty && !isBlankDraft(this.project); }
  open(project: Project, discard: () => boolean): boolean {
-  if (this.dirty && !discard()) return false;
+  if (this.hasUnsavedWork() && !discard()) return false;
   this.project = project; this.dirty = false; this.generation++; return true;
  }
- needsCloseWarning() { return this.dirty || this.saving; }
+ needsCloseWarning() { return this.hasUnsavedWork() || this.saving; }
  acceptExtraction(article: import('./future-services').ExtractedArticle, id: string, discard: () => boolean) {
   // A page that does not say which language it is in keeps the language chosen for the open article.
   const sourceLanguage = article.language ?? this.project.sourceLanguage;
@@ -67,6 +81,8 @@ export class EditorSession {
    if (this.generation !== generation) return saved;
    if (this.revision === revision) { this.project = saved; this.dirty = false; }
    else if (copyId) this.project = {...this.project, id:copyId, title, updatedAt:saved.updatedAt};
+   // The article is saved now, even if the newest changes are not.
+   else this.project = {...this.project, updatedAt:saved.updatedAt};
    return saved;
   } finally { this.saving = false; }
  }

@@ -24,7 +24,7 @@ import { HelpLayer, HelpToggle, useHelpMode } from './help/HelpMode';
 import type { AIServiceId, AIServiceInfo } from '../shared/types';
 import { SOURCE_LANGUAGES, articleLanguage, sourceLanguage, type SourceLanguage } from '../shared/source-language';
 import { editBlock, editorProject, splitPaste, type PasteCaret, type SplitPaste } from '../shared/rich-text';
-import { flattenBlocks, normalizeProject, type Inline, type ContentBlock, EditorSession, UNTITLED_TITLE, isUntitled, displayTitle } from '../shared/project';
+import { flattenBlocks, normalizeProject, type Inline, type ContentBlock, EditorSession, UNTITLED_TITLE, isUntitled, displayTitle, isBlankDraft } from '../shared/project';
 type Theme = 'light' | 'dark';
 const fresh = (): Project => ({ id: crypto.randomUUID(), title: UNTITLED_TITLE, url: '', paragraphs: [{ id: crypto.randomUUID(), original: '', translation: '' }], updatedAt: '' });
 function App() {
@@ -92,7 +92,7 @@ function App() {
    session.current.open(next, () => true);
    sync(); setUrlExpanded(!next.url); setTranslationError('');
   };
-  if (session.current.dirty) setConfirmation({
+  if (session.current.hasUnsavedWork()) setConfirmation({
    title: 'Forkaste ulagrede endringer?', detail: 'Hvis du bytter artikkel, forsvinner de ulagrede endringene i artikkelen som er åpen.',
    action: 'Forkast og bytt', run: proceed,
   });
@@ -176,7 +176,7 @@ function App() {
  }
  function loadArticle() {
   if (pendingExtraction.current) return;
-  if (session.current.dirty) setConfirmation({
+  if (session.current.hasUnsavedWork()) setConfirmation({
    title: 'Hente forhåndsvisning av artikkelen?', detail: 'Den ulagrede artikkelen din blir værende åpen til du godtar den nye.',
    action: 'Hent forhåndsvisning', run: () => void startExtraction(),
   });
@@ -203,7 +203,7 @@ function App() {
    session.current.acceptExtraction(preview, crypto.randomUUID(), () => true);
    sync(); setUrlExpanded(false); setPreview(undefined); setMessage('Artikkelen er tatt inn. Lagre den selv for å beholde den.');
   };
-  if (session.current.dirty) setConfirmation({
+  if (session.current.hasUnsavedWork()) setConfirmation({
    title: 'Forkaste ulagrede endringer?', detail: 'Hvis du godtar forhåndsvisningen, erstattes artikkelen som er åpen, og de ulagrede endringene forsvinner.',
    action: 'Forkast og godta', run: proceed,
   });
@@ -241,6 +241,8 @@ function App() {
  }
  const blocks=editorProject(project).blocks!;
  const language=articleLanguage(project);
+ // A blank new article has never been saved, but it has nothing to lose either.
+ const [saveClass, saveText] = isBlankDraft(project) ? ['badge not-saved', 'Ikke lagret ennå'] : dirty ? ['badge dirty', '● Ulagrede endringer'] : ['badge', '✓ Alle endringer er lagret'];
  function changeBlock(id:string,side:'original'|'translation',text:Inline[]) { change(editBlock(session.current.project,id,side,text)); }
  function resetPasteEditors(ids: string[], caret?: PasteCaret) {
   const {generation, revision} = session.current;
@@ -329,7 +331,7 @@ function App() {
    <div className="article-identity"><h1>{displayTitle(project.title)}</h1>
     <button className="url-toggle" aria-label={urlExpanded ? "Skjul nettadressen" : "Vis nettadressen"} data-help="url-toggle" onClick={()=>setUrlExpanded(!urlExpanded)} aria-expanded={urlExpanded}><Icon name={urlExpanded ? "up" : "down"}/><span>{urlExpanded ? "Skjul nettadressen" : (project.url || "Vis nettadressen")}</span></button>
    </div>
-   <span className={dirty ? 'badge dirty' : 'badge'} data-help="save-status">{dirty ? '● Ulagrede endringer' : '✓ Alle endringer er lagret'}</span>
+   <span className={saveClass} data-help="save-status">{saveText}</span>
    <nav aria-label="Artikkelhandlinger">
     <button data-help="article-save" disabled={saving} onClick={() => save()}>Lagre</button><button data-help="article-save-as" disabled={saving} onClick={() => {setSaveError('');setSaveAsOpen(true);}}>Lagre som</button>
     <button className="icon-button" data-help="finished-article" aria-label="Ferdig artikkel" title="Ferdig artikkel" disabled={translating||loading||saving} onClick={()=>setFinishedOpen(true)}><Icon name="search" size={18}/><Icon name="download" size={18}/><Icon name="word" size={18}/></button>
