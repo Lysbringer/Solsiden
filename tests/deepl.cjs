@@ -44,3 +44,20 @@ test('DeepL sends the headline as the only translation target and the article se
  });
  assert.deepEqual(result, [{ text: 'Ingen vinner' }]);
 });
+
+test('a Swedish article is sent to DeepL as Swedish, also for the headline suggestion', async () => {
+ const languages = [];
+ const request = async (_url, options) => {
+  languages.push(JSON.parse(options.body).source_lang);
+  return Response.json({ translations: [{ text: '<p>Rettssaken starter</p>' }] });
+ };
+ await translateWithDeepL([[{ text: 'Rättegången inleds' }]], 'test', request, { language: 'sv' });
+ await suggestDeepLHeadline({ headline: [{ text: 'Rättegång inleds' }], context: 'Den 18-årige mannen nekar.', language: 'sv' }, 'test', request);
+ assert.deepEqual(languages, ['SV', 'SV']);
+});
+
+test('DeepL is never called with an unknown article language', async () => {
+ const request = async () => { throw new Error('DeepL must not be called'); };
+ await assert.rejects(translateWithDeepL([[{ text: 'Hallo' }]], 'test', request, { language: 'de' }), /originalspråk/);
+ await assert.rejects(suggestDeepLHeadline({ headline: [{ text: 'Hallo' }], context: 'Welt', language: 'de' }, 'test', request), /originalspråk/);
+});

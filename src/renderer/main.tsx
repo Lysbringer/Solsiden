@@ -22,6 +22,7 @@ import { AITranslateMenu } from './AITranslateMenu';
 import { AIServicesSettings } from './AIServicesSettings';
 import { HelpLayer, HelpToggle, useHelpMode } from './help/HelpMode';
 import type { AIServiceId, AIServiceInfo } from '../shared/types';
+import { SOURCE_LANGUAGES, articleLanguage, sourceLanguage, type SourceLanguage } from '../shared/source-language';
 import { editBlock, editorProject, splitPaste, type PasteCaret, type SplitPaste } from '../shared/rich-text';
 import { flattenBlocks, normalizeProject, type Inline, type ContentBlock, EditorSession, UNTITLED_TITLE, isUntitled, displayTitle } from '../shared/project';
 type Theme = 'light' | 'dark';
@@ -60,7 +61,7 @@ function App() {
  const translationPending = useRef(false);
  const [translating, setTranslating] = useState(false);
  const [translationError, setTranslationError] = useState('');
- const [chatTranslation, setChatTranslation] = useState<{ rows: string[][]; apply: (rows: string[][]) => void }>();
+ const [chatTranslation, setChatTranslation] = useState<{ rows: string[][]; language: SourceLanguage; apply: (rows: string[][]) => void }>();
  const [message, setMessage] = useState('Klar · Artiklene lagres på denne maskinen');
  const [pasteUndo, setPasteUndo] = useState<{
   previous: Project; dirty: boolean; generation: number; revision: number; count: number; resetIds: string[];
@@ -101,12 +102,13 @@ function App() {
   setTranslationError('');
   const snapshot = session.current.project;
   const generation = session.current.generation;
+  const language = articleLanguage(snapshot);
   const targets = flattenBlocks(editorProject(snapshot).blocks!).filter(block =>
    block.kind !== 'image' && block.original.text.some(span => span.text.trim()) &&
    !block.translation.text.some(span => span.text.trim()) &&
    !(block.id === snapshot.id + ':headline' && isUntitled(snapshot.title))
   );
-  if (!targets.length) { setTranslationError('Det finnes ingen uoversatt engelsk tekst i denne artikkelen.'); return; }
+  if (!targets.length) { setTranslationError('Det finnes ingen uoversatt ' + SOURCE_LANGUAGES[language].adjective + ' tekst i denne artikkelen.'); return; }
   const source = targets.map(block => block.original.text);
   function apply(rows: Inline[][]) {
    if (generation !== session.current.generation || snapshot !== session.current.project) {
@@ -129,6 +131,7 @@ function App() {
   }
   return {
    source,
+   language,
    rows: source.map(row => row.map(span => span.text)),
    apply,
    applySpans: (rows: string[][]) => apply(source.map((row, index) =>
@@ -150,8 +153,8 @@ function App() {
    if (!prepared) return;
    const generation = session.current.generation;
    try {
-    if (service) prepared.applySpans(await window.desktop.translateWithAI(service, prepared.rows));
-    else prepared.apply(await window.desktop.translateDeepL(prepared.source));
+    if (service) prepared.applySpans(await window.desktop.translateWithAI(service, prepared.rows, prepared.language));
+    else prepared.apply(await window.desktop.translateDeepL(prepared.source, prepared.language));
    } catch (error) {
     if (generation === session.current.generation) setTranslationError(errorText(error));
    }
@@ -237,6 +240,7 @@ function App() {
   finally{deletingRef.current=false;setDeleting(false);}
  }
  const blocks=editorProject(project).blocks!;
+ const language=articleLanguage(project);
  function changeBlock(id:string,side:'original'|'translation',text:Inline[]) { change(editBlock(session.current.project,id,side,text)); }
  function resetPasteEditors(ids: string[], caret?: PasteCaret) {
   const {generation, revision} = session.current;
@@ -268,7 +272,7 @@ function App() {
  function askDeleteParagraph(id: string) {
   setConfirmation({
    title: 'Slette avsnittet?',
-   detail: 'Både den engelske teksten og den norske oversettelsen fjernes.',
+   detail: 'Både den ' + SOURCE_LANGUAGES[articleLanguage(session.current.project)].definite + ' teksten og den norske oversettelsen fjernes.',
    action: 'Slett avsnitt',
    run: () => {
     const next = normalizeProject(session.current.project);
@@ -334,12 +338,15 @@ function App() {
   </header>
   {urlExpanded && <section className="url"><label htmlFor="url">ARTIKKELENS NETTADRESSE</label><div><input id="url" data-help="article-url" placeholder="https://example.com/english-article" value={project.url} onChange={e => change({...project, url: e.target.value})}/><button data-help="load-article" disabled={loading} onClick={loadArticle}>Last inn artikkel</button></div><small>Lim inn nettadressen til en åpen artikkel, se gjennom forhåndsvisningen og godta den. Ingenting lagres automatisk.</small></section>}
   {translationError&&<div className="extraction-error" role="alert"><strong>Oversettelse</strong><p>{translationError}</p></div>}{deleteError&&!deleteTarget&&<div className="extraction-error" role="alert"><strong>Sletting</strong><p>{deleteError}</p></div>}{saveError&&!saveAsOpen&&<div className="extraction-error" role="alert"><strong>Lagring</strong><p>{saveError}</p></div>}{extractionError&&<div className="extraction-error" role="alert"><strong>Kunne ikke hente artikkelen</strong><p>{extractionError}</p><small>Sjekk nettadressen og nettforbindelsen. Solside omgår ikke tilgangssperrer.</small><button data-help="retry-extraction" disabled={loading} onClick={loadArticle}>Prøv å hente på nytt</button></div>}<div className="columns">
-   <div className="language-heading"><h3>Original (engelsk)</h3></div>
-   <div className="language-heading"><h3>Norsk oversettelse</h3><div className="translation-tools"><button disabled={translating||loading||saving} onClick={()=>{const draft=prepareTranslation();setChatTranslation(draft&&{rows:draft.rows,apply:draft.applySpans});}} data-help="ai-chat">AI Chat</button><button className="deepl-primary" data-help="deepl-translate" disabled={translating||loading||saving} title="Oversetter alle tomme norske felt med DeepL" onClick={()=>void translate()}>{translating ? "Oversetter …" : "Oversett med DeepL"}</button><AITranslateMenu services={aiServices} disabled={translating||loading||saving} onPick={id=>void translate(id)}/></div></div>
+   <div className="language-heading"><h3>Original</h3><select aria-label="Originalspråk" data-help="source-language" value={language} disabled={translating||loading||saving}
+    onChange={event=>change({...session.current.project, sourceLanguage: sourceLanguage(event.target.value)})}>
+    {(Object.keys(SOURCE_LANGUAGES) as SourceLanguage[]).map(code=><option key={code} value={code}>{SOURCE_LANGUAGES[code].label}</option>)}
+   </select></div>
+   <div className="language-heading"><h3>Norsk oversettelse</h3><div className="translation-tools"><button disabled={translating||loading||saving} onClick={()=>{const draft=prepareTranslation();setChatTranslation(draft&&{rows:draft.rows,language:draft.language,apply:draft.applySpans});}} data-help="ai-chat">AI Chat</button><button className="deepl-primary" data-help="deepl-translate" disabled={translating||loading||saving} title="Oversetter alle tomme norske felt med DeepL" onClick={()=>void translate()}>{translating ? "Oversetter …" : "Oversett med DeepL"}</button><AITranslateMenu services={aiServices} disabled={translating||loading||saving} onPick={id=>void translate(id)}/></div></div>
   </div>
   <div className="article-workspace-shell" aria-busy={loading}>
    <div className="editor-container" inert={loading}>
-    <ArticleEditor blocks={blocks} sessionKey={String(session.current.generation)} onEdit={changeBlock}
+    <ArticleEditor blocks={blocks} language={language} sessionKey={String(session.current.generation)} onEdit={changeBlock}
      onSplitPaste={applySplitPaste} historyKeys={pasteEditors?.keys} caret={pasteEditors?.caret}
      onAdd={addBlock} onDeleteParagraph={askDeleteParagraph}/>
    </div>
@@ -352,7 +359,7 @@ function App() {
    </span>
    <DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/>
    <span>{project.paragraphs.length} avsnitt</span>
-  </footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}<HelpLayer active={help.active} onExit={help.exit}/>{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}
+  </footer></main>{deleteTarget&&<DeleteArticleDialog title={displayTitle(deleteTarget[0].title)} count={deleteTarget.length} unsaved={deleteTarget.some(p=>p.id===project.id)&&dirty} busy={deleting} error={deleteError} onDelete={deleteArticle} onCancel={()=>{if(!deletingRef.current){setDeleteTarget(undefined);setDeleteError('');}}}/>} {saveAsOpen&&<SaveAsDialog initialTitle={displayTitle(session.current.project.title)+' (kopi)'} busy={saving} error={saveError} onSave={title=>save(true,title)} onCancel={()=>{setSaveAsOpen(false);setSaveError('');}}/>}{chatTranslation&&<ChatGPTTranslationDialog rows={chatTranslation.rows} language={chatTranslation.language} onImport={rows=>{chatTranslation.apply(rows);setChatTranslation(undefined);}} onClose={()=>setChatTranslation(undefined)}/>} {confirmation&&<ConfirmArticleDialog title={confirmation.title} detail={confirmation.detail} action={confirmation.action} actionHelp={confirmation.helpId} cancelHelp={confirmation.cancelHelpId} onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{setConfirmation(undefined);confirmation.run();}}/>}<HelpLayer active={help.active} onExit={help.exit}/>{guideOpen && <DeepLGuide onClose={() => { setGuideOpen(false); refreshUsage(); }} onConnected={() => refreshUsage()}/>}
   {welcomeOpen && <WelcomeGuide onClose={() => setWelcomeOpen(false)}/>}
   {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)}/>}
   {preview && <ExtractionPreview article={preview} onAccept={acceptArticle} onCancel={()=>setPreview(undefined)}/>}{finishedOpen && <FinishedArticlePreview project={session.current.project} onClose={()=>setFinishedOpen(false)}/>}{settings && <div className="overlay"><section role="dialog" aria-modal="true" aria-label="Innstillinger" className="modal"><div className="modal-title"><h2>Innstillinger</h2><HelpToggle active={help.active} onToggle={toggleHelp}/></div>

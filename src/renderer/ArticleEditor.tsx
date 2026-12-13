@@ -10,21 +10,24 @@ import {TrashIcon} from './DeleteArticleDialog';
 import {PreviewImage} from './ExtractionPreview';
 import {DeepLPanel} from './DeepLPanel';
 import {ContextHeadline} from './ContextHeadline';
+import {SOURCE_LANGUAGES,type SourceLanguage} from '../shared/source-language';
 
 // Screen-reader names for each block kind, e.g. «Norsk avsnitt».
 const KIND_NAMES:Record<ContentBlock['kind'],string>={headline:'tittel',lead:'ingress',introduction:'innledning',paragraph:'avsnitt',subheading:'mellomtittel',caption:'bildetekst',image:'bilde',factbox:'faktaboks'};
 const AlignedBlock=Extension.create({name:'alignedBlock',addKeyboardShortcuts(){return {Enter:()=>this.editor.commands.setHardBreak()};}});
 type EditBlock = (id:string,side:'original'|'translation',text:Inline[])=>void;
 type ApplySplitPaste = (id:string,paste:SplitPaste)=>boolean;
-function BlockEditor({block,side,onEdit,onSplitPaste,caret,children}:{
- block:ContentBlock;side:'original'|'translation';onEdit:EditBlock;onSplitPaste?:ApplySplitPaste;caret?:PasteCaret;children?:React.ReactNode;
+function BlockEditor({block,side,language,onEdit,onSplitPaste,caret,children}:{
+ block:ContentBlock;side:'original'|'translation';language:SourceLanguage;onEdit:EditBlock;onSplitPaste?:ApplySplitPaste;caret?:PasteCaret;children?:React.ReactNode;
 }) {
+ const names=SOURCE_LANGUAGES[language];
  const latest=useRef({onEdit,onSplitPaste});latest.current={onEdit,onSplitPaste};
  const editor=useEditor({
   extensions:[alignedStarterKit,AlignedBlock],
   content:toRichDocument(block[side].text),
   editorProps:{
-   attributes:{role:'textbox','aria-label':`${side==='original'?'Engelsk':'Norsk'} ${KIND_NAMES[block.kind]}`,'data-side':side,'data-help':`editor-${side}-${block.kind}`,'data-placeholder':side==='translation'?'Skriv norsk tekst…':'Skriv engelsk tekst…'},
+   // Tiptap applies changed props on every render, so the names follow the article language.
+   attributes:{role:'textbox','aria-label':`${side==='original'?names.label:'Norsk'} ${KIND_NAMES[block.kind]}`,'data-side':side,'data-help':`editor-${side}-${block.kind}`,'data-placeholder':side==='translation'?'Skriv norsk tekst…':`Skriv ${names.adjective} tekst…`},
    handleClick:(_view,_pos,event)=>{if((event.target as Element).closest('a')){event.preventDefault();return true;}return false;},
    ...(onSplitPaste && splitPasteProps(paste => latest.current.onSplitPaste?.(block.id, paste) ?? false)),
   },
@@ -45,8 +48,8 @@ function BlockEditor({block,side,onEdit,onSplitPaste,caret,children}:{
   {children}
  </div>;
 }
-export function ArticleEditor({blocks,sessionKey,onEdit,onSplitPaste,historyKeys,caret,onAdd,onDeleteParagraph}:{
- blocks:ContentBlock[];sessionKey:string;onEdit:EditBlock;onSplitPaste:ApplySplitPaste;historyKeys?:ReadonlyMap<string,number>;
+export function ArticleEditor({blocks,language,sessionKey,onEdit,onSplitPaste,historyKeys,caret,onAdd,onDeleteParagraph}:{
+ blocks:ContentBlock[];language:SourceLanguage;sessionKey:string;onEdit:EditBlock;onSplitPaste:ApplySplitPaste;historyKeys?:ReadonlyMap<string,number>;
  caret?:PasteCaret;onAdd:()=>void;onDeleteParagraph:(id:string)=>void;
 }) {
  const workspace = useRef<HTMLElement>(null);
@@ -86,13 +89,13 @@ export function ArticleEditor({blocks,sessionKey,onEdit,onSplitPaste,historyKeys
   const source = block.original.text.map(span => span.text).join('');
   const open = activeId === block.id;
   return <div className={'aligned-row' + (open ? ' deepl-active-row' : '')} data-block-id={block.id} key={block.id}>
-   <BlockEditor key={historyKeys?.get(block.id) ?? 'original'} block={block} side="original" onEdit={onEdit}
+   <BlockEditor key={historyKeys?.get(block.id) ?? 'original'} block={block} side="original" language={language} onEdit={onEdit}
     onSplitPaste={insideFactBox ? undefined : onSplitPaste} caret={caret?.id === block.id ? caret : undefined}/>
-   <BlockEditor key={'translation:'+block.kind} block={block} side="translation" onEdit={onEdit}>
+   <BlockEditor key={'translation:'+block.kind} block={block} side="translation" language={language} onEdit={onEdit}>
     {(block.kind === 'paragraph' || block.kind === 'subheading') && !open &&
      <button type="button" className="paragraph-delete" data-help="delete-paragraph" aria-label="Slett avsnitt" title="Slett avsnitt" onClick={() => onDeleteParagraph(block.id)}><TrashIcon/></button>}
     {block.kind === 'headline' && source.trim() && !isUntitled(source) && headlineContext &&
-     <ContextHeadline headline={block.original.text} context={headlineContext} onAccept={text => onEdit(block.id, 'translation', text)}/>}
+     <ContextHeadline headline={block.original.text} context={headlineContext} language={language} onAccept={text => onEdit(block.id, 'translation', text)}/>}
    </BlockEditor>
    {!activeId && source.trim() &&
     <button type="button" className="deepl-action-bar deepl-row-trigger" data-help="deepl-row-open" onClick={() =>
@@ -117,7 +120,7 @@ export function ArticleEditor({blocks,sessionKey,onEdit,onSplitPaste,historyKeys
       setDivider(split + (event.key === 'ArrowDown' ? 5 : -5));
      }
     }}/>
-   <DeepLPanel key={activeId} source={deepL!.source} onClose={closeDeepL}
+   <DeepLPanel key={activeId} source={deepL!.source} language={language} onClose={closeDeepL}
     formatted={!!activeBlock?.translation.text.some(span => span.href || span.marks?.length)}
     onAccept={text => onEdit(activeId, 'translation', [{ text }])}/>
   </> : <button className="add" data-help="add-paragraph" onClick={onAdd}><Icon name="plus"/> Legg til avsnitt</button>}

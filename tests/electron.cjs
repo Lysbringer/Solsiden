@@ -152,11 +152,16 @@ test('Windows Electron translation fills the draft and preserves existing edits'
   await app.evaluate(({ ipcMain }) => {
    ipcMain.removeHandler('ai:models');
    ipcMain.handle('ai:models', () => ['gpt-5.4']);
-   ipcMain.removeHandler('ai:translate');
-   ipcMain.handle('ai:translate', (_event, id, rows) => {
-    if (id !== 'OpenAI' || JSON.stringify(rows) !== JSON.stringify([['A paragraph']])) throw new Error('Unexpected source');
-    return [['Et avsnitt']];
-   });
+   // The real handler runs; only the request to OpenAI is answered here, for a Swedish article.
+   globalThis.realFetch = globalThis.fetch;
+   globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (url !== 'https://api.openai.com/v1/chat/completions' || init.headers.Authorization !== 'Bearer test-openai-key' ||
+     body.messages[1].content !== JSON.stringify({ b0: { s0: 'A paragraph' } }) || !body.messages[0].content.startsWith('Translate the Swedish article.')) {
+     throw new Error('Unexpected OpenAI request');
+    }
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ b0: { s0: 'Et avsnitt' } }) } }] });
+   };
   });
   assert.equal(await page.getByRole('button', { name: 'Oversett med annen AI' }).count(), 0);
   await page.getByRole('button', { name: 'Innstillinger' }).click();
@@ -166,6 +171,8 @@ test('Windows Electron translation fills the draft and preserves existing edits'
   await openAI.getByRole('button', { name: 'Lagre', exact: true }).click();
   await openAI.getByText('Nøkkel lagret', { exact: false }).waitFor();
   await page.getByRole('dialog', { name: 'Innstillinger' }).getByRole('button', { name: 'Lukk', exact: true }).click();
+  const language = page.getByRole('combobox', { name: 'Originalspråk' });
+  await language.selectOption('sv');
   await page.getByRole('button', { name: 'Oversett med annen AI' }).click();
   await page.getByRole('menuitem', { name: 'OpenAI' }).click();
   await page.getByText('Bokmålsutkastet er klart.', { exact: false }).waitFor();
@@ -208,17 +215,24 @@ test('Windows Electron translation fills the draft and preserves existing edits'
   await app.evaluate(({ ipcMain }) => {
    ipcMain.removeHandler('deepl:usage');
    ipcMain.handle('deepl:usage', () => ({ ok: true, usage: { count: 10, limit: 500000 } }));
-   ipcMain.removeHandler('article:translate-deepl');
-   ipcMain.handle('article:translate-deepl', (_event, rows) => {
-    if (JSON.stringify(rows) !== JSON.stringify([[{ text: 'A new block' }]])) throw new Error('Unexpected DeepL input');
-    return [[{ text: 'Et nytt avsnitt', marks: ['bold'] }]];
-   });
+   // The real handler runs; only the request to DeepL is answered here, for a Swedish article.
+   globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (url !== 'https://api.deepl.com/v2/translate' || init.headers.Authorization !== 'DeepL-Auth-Key test-deepl-key' ||
+     JSON.stringify(body.text) !== JSON.stringify(['<p>A new block</p>']) || body.source_lang !== 'SV') {
+     throw new Error('Unexpected DeepL request');
+    }
+    return Response.json({ translations: [{ text: '<p><strong>Et nytt avsnitt</strong></p>' }] });
+   };
   });
+  await language.selectOption('sv');
   await deepL.click();
   const newTranslation = paragraph.last();
   await newTranslation.getByText('Et nytt avsnitt').waitFor();
   assert.equal(await newTranslation.locator('strong').innerText(), 'Et nytt avsnitt');
   assert.equal(await paragraph.first().innerText(), 'Et annet avsnitt');
+  await app.evaluate(() => { globalThis.fetch = globalThis.realFetch; });
+  await language.selectOption('en');
   await app.evaluate(({ ipcMain }) => {
    ipcMain.removeHandler('article:suggest-deepl-headline');
    ipcMain.handle('article:suggest-deepl-headline', (_event, { headline, context }) => {
@@ -298,6 +312,15 @@ test('Windows Electron translation fills the draft and preserves existing edits'
   });
   assert(deepLScroll.scroll > 0);
   assert.equal(deepLScroll.wheelAllowed, true);
+  // A Swedish article reopens DeepL with Swedish as the source language.
+  await language.selectOption('sv');
+  const swedishDeepL = 'https://www.deepl.com/en/translator#sv/nb/';
+  for (let tries = 0; await app.evaluate(({ webContents }) => webContents.getAllWebContents()
+   .find(contents => contents.getURL().startsWith('https://www.deepl.com/'))?.getURL()) !== swedishDeepL; tries++) {
+   if (tries === 100) throw new Error('Expected DeepL to reopen at ' + swedishDeepL);
+   await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  await workspace.locator('.deepl-row-panel[aria-busy="false"]').waitFor();
   const closeDeepL = translator.getByRole('button', { name: 'Lukk DeepL' });
   const useTranslation = translator.getByRole('button', { name: 'Bruk denne oversettelsen' });
   const closeBounds = await closeDeepL.boundingBox();

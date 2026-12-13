@@ -1,4 +1,5 @@
 import type { Project } from './types';
+import { isSourceLanguage } from './source-language';
 /** Title of a new, unnamed article. Older projects may still carry the English 'Untitled article'. */
 export const UNTITLED_TITLE = 'Artikkel uten tittel';
 export const isUntitled = (title: string) => title === UNTITLED_TITLE || title === 'Untitled article';
@@ -12,6 +13,7 @@ export function allBlocks(blocks:ContentBlock[]):ContentBlock[] {return blocks.f
 export function normalizeProject(input: Project): Project {
  if (!input || typeof input.id !== 'string' || typeof input.title !== 'string' || typeof input.url !== 'string' || !Array.isArray(input.paragraphs)) throw new Error('Invalid project');
  if (input.schemaVersion !== undefined && input.schemaVersion !== 2 && input.schemaVersion !== 3 && input.schemaVersion !== 4) throw new Error('Unsupported project version');
+ if (input.sourceLanguage !== undefined && !isSourceLanguage(input.sourceLanguage)) throw new Error('Invalid source language');
  const ids = new Set<string>();
  for (const p of input.paragraphs) { if (typeof p.id !== 'string' || ids.has(p.id) || typeof p.original !== 'string' || typeof p.translation !== 'string') throw new Error('Invalid paragraph'); ids.add(p.id); }
  const result = structuredClone(input);
@@ -49,7 +51,9 @@ export class EditorSession {
  }
  needsCloseWarning() { return this.dirty || this.saving; }
  acceptExtraction(article: import('./future-services').ExtractedArticle, id: string, discard: () => boolean) {
-  const next: Project = {id,title:article.title,url:article.url,schemaVersion:4,updatedAt:'',blocks:structuredClone(article.blocks),paragraphs:flattenBlocks(article.blocks).filter(b=>b.kind!=='image').map(b=>({id:b.id,original:b.original.text.map(s=>s.text).join(''),translation:''}))};
+  // A page that does not say which language it is in keeps the language chosen for the open article.
+  const sourceLanguage = article.language ?? this.project.sourceLanguage;
+  const next: Project = {id,title:article.title,url:article.url,schemaVersion:4,updatedAt:'',...(sourceLanguage ? {sourceLanguage} : {}),blocks:structuredClone(article.blocks),paragraphs:flattenBlocks(article.blocks).filter(b=>b.kind!=='image').map(b=>({id:b.id,original:b.original.text.map(s=>s.text).join(''),translation:''}))};
   if (!this.open(next,discard)) return false;
   this.edit(next); return true;
  }

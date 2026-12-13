@@ -14,6 +14,7 @@ import { isDeepLPageUrl } from './deepl-links';
 import { createSettingsStore, SettingsKeyError, type SettingsStore } from './settings-store';
 import { fetchDeepLUsage } from './deepl-usage';
 import { feedbackEndpoint, sendFeedback } from './feedback';
+import { SOURCE_LANGUAGES, sourceLanguage } from '../shared/source-language';
 const appData = app.getPath('appData');
 const testProfile = process.env.BOKMAL_TEST_USER_DATA;
 const articleProfile = testProfile || path.join(appData, app.isPackaged ? 'Solside' : 'Solside Developer Edition');
@@ -147,9 +148,10 @@ else app.whenReady().then(async () => {
   try { return await translate(rows, key); }
   finally { translating = false; }
  }
- ipcMain.handle('article:translate-deepl', (event, rows: unknown) => {
+ ipcMain.handle('article:translate-deepl', (event, rows: unknown, language: unknown) => {
   trusted(event);
-  return runTranslation('DeepL', rows, translateWithDeepL);
+  const checked = sourceLanguage(language);
+  return runTranslation('DeepL', rows, (input, key) => translateWithDeepL(input, key, fetch, { language: checked }));
  });
  ipcMain.handle('article:suggest-deepl-headline', (event, input: unknown) => {
   trusted(event);
@@ -215,10 +217,11 @@ else app.whenReady().then(async () => {
   }
   return result.trim();
  });
- ipcMain.handle('article:open-deepl-panel', async (event, id: string, source: string, bounds: DeepLPanelBounds) => {
+ ipcMain.handle('article:open-deepl-panel', async (event, id: string, source: string, bounds: DeepLPanelBounds, language: unknown) => {
   trusted(event);
+  const checked = sourceLanguage(language);
   if (typeof id !== 'string' || id.length > 80 || typeof source !== 'string' || !source.trim() || source.length > 100000) {
-   throw new Error('Velg et felt med engelsk tekst for å åpne det i DeepL.');
+   throw new Error('Velg et felt med ' + SOURCE_LANGUAGES[checked].adjective + ' tekst for å åpne det i DeepL.');
   }
   closeDeepLPanel();
   const view = new WebContentsView({
@@ -235,7 +238,7 @@ else app.whenReady().then(async () => {
   win.contentView.addChildView(view);
   positionDeepLPanel(id, bounds);
   try {
-   await view.webContents.loadURL('https://www.deepl.com/en/translator#en/nb/');
+   await view.webContents.loadURL('https://www.deepl.com/en/translator#' + SOURCE_LANGUAGES[checked].deepL.toLowerCase() + '/nb/');
    if (deepLPanel?.view !== view) return;
    view.webContents.setZoomFactor(0.85);
    await view.webContents.insertCSS(`
@@ -350,12 +353,12 @@ else app.whenReady().then(async () => {
   if (!key) throw new Error('Lagre en nøkkel for ' + service.label + ' i Innstillinger først.');
   return service.listModels(key);
  });
- ipcMain.handle('ai:translate', (event, id: unknown, rows: unknown) => {
+ ipcMain.handle('ai:translate', (event, id: unknown, rows: unknown, language: unknown) => {
   trusted(event);
-  const service = aiService(id);
+  const service = aiService(id), checked = sourceLanguage(language);
   if (!settingsStore.hasKey(service.id)) throw new Error('Lagre en nøkkel for ' + service.label + ' i Innstillinger for å oversette.');
   return runTranslation(service.id, rows, (input, key) =>
-   service.translate(input as string[][], key, settingsStore.readModel(service.id) || service.defaultModel));
+   service.translate(input as string[][], key, settingsStore.readModel(service.id) || service.defaultModel, fetch, checked));
  });
  // END TASK 2
  // TASK 4: open DeepL pages in the default browser

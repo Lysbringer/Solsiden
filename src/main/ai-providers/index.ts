@@ -1,4 +1,5 @@
 import type { AIServiceId } from '../../shared/types';
+import type { SourceLanguage } from '../../shared/source-language';
 import * as anthropic from './anthropic';
 import * as openai from './openai';
 import * as xai from './xai';
@@ -6,7 +7,7 @@ import * as xai from './xai';
 export interface AIService {
  label: string;
  defaultModel: string;
- translate(rows: string[][], key: string, model: string, request?: typeof fetch): Promise<string[][]>;
+ translate(rows: string[][], key: string, model: string, request?: typeof fetch, language?: SourceLanguage): Promise<string[][]>;
  listModels(key: string, request?: typeof fetch): Promise<string[]>;
 }
 

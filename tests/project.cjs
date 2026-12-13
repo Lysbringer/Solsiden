@@ -31,3 +31,10 @@ test('delete persists one article only and leaves Save As original unchanged',()
 test('failed delete restores exact row and does not replace disk database',()=>fixture(async({db,file})=>{const store=new ProjectStore(db,file);store.save(article());store.save({...article(),id:'other'});const before=store.list();const bytes=fs.readFileSync(file);fs.mkdirSync(file+'.tmp');assert.throws(()=>store.delete('article'));assert.deepEqual(store.list(),before);assert.deepEqual(fs.readFileSync(file),bytes);assert.throws(()=>store.delete(''),/Invalid/);}));
 
 test('bulk delete is all-or-none on missing IDs, SQL failure and disk failure',()=>fixture(async({db,file,SQL})=>{const store=new ProjectStore(db,file);for(const id of ['a','b','c'])store.save({...article(),id});const before=store.list();const bytes=fs.readFileSync(file);assert.throws(()=>store.deleteMany(['a','missing']),/Ingen artikler ble slettet/);assert.deepEqual(store.list(),before);db.run("CREATE TEMP TRIGGER fail_delete BEFORE DELETE ON projects WHEN OLD.id = 'b' BEGIN SELECT RAISE(ABORT, 'blocked'); END");assert.throws(()=>store.deleteMany(['a','b']),/blocked/);assert.deepEqual(store.list(),before);db.run('DROP TRIGGER fail_delete');fs.mkdirSync(file+'.tmp');assert.throws(()=>store.deleteMany(['a','b']));assert.deepEqual(store.list(),before);assert.deepEqual(fs.readFileSync(file),bytes);fs.rmdirSync(file+'.tmp');store.deleteMany(['a','a','b']);assert.deepEqual(store.list(),[before.find(p=>p.id==='c')]);const reopened=new SQL.Database(fs.readFileSync(file));try{assert.deepEqual(new ProjectStore(reopened,file).list(),store.list());}finally{reopened.close();}}));
+
+test('an article keeps its source language through save and reopen, and an unknown language is refused',()=>fixture(async({db,file,SQL})=>{
+ new ProjectStore(db,file).save({...article(),sourceLanguage:'sv'});
+ const reopened=new SQL.Database(fs.readFileSync(file));
+ try{assert.equal(new ProjectStore(reopened,file).list()[0].sourceLanguage,'sv');}finally{reopened.close();}
+ assert.throws(()=>normalizeProject({...article(),sourceLanguage:'de'}),/language/);
+}));

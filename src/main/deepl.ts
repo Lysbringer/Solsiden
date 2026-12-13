@@ -1,11 +1,13 @@
 import { JSDOM } from 'jsdom';
 import type { Inline } from '../shared/project';
+import { SOURCE_LANGUAGES, sourceLanguage } from '../shared/source-language';
 
 const tags = { bold: 'strong', italic: 'em', underline: 'u', code: 'code' } as const;
 const marks = { STRONG: 'bold', B: 'bold', EM: 'italic', I: 'italic', U: 'underline', CODE: 'code' } as const;
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export async function translateWithDeepL(input: unknown, key: string, request = fetch, context?: string): Promise<Inline[][]> {
+export async function translateWithDeepL(input: unknown, key: string, request = fetch, options: { context?: string; language?: unknown } = {}): Promise<Inline[][]> {
+ const language = sourceLanguage(options.language);
  if (!Array.isArray(input) || !input.length || !input.every(row => Array.isArray(row) && row.length &&
   row.every(span => span && typeof span.text === 'string' &&
    (span.href === undefined || typeof span.href === 'string') &&
@@ -33,7 +35,7 @@ export async function translateWithDeepL(input: unknown, key: string, request = 
  try {
   for (let start = 0; start < sources.length; start += 25) {
    const batch = sources.slice(start, start + 25);
-   const body = JSON.stringify({ text: batch.map(source => source.html), source_lang: 'EN', target_lang: 'NB', tag_handling: 'html', ...(context ? { context } : {}) });
+   const body = JSON.stringify({ text: batch.map(source => source.html), source_lang: SOURCE_LANGUAGES[language].deepL, target_lang: 'NB', tag_handling: 'html', ...(options.context ? { context: options.context } : {}) });
    if (Buffer.byteLength(body) > 128 * 1024) throw new Error('Artikkelen er større enn DeepL tillater i én forespørsel.');
    const response = await request(endpoint, {
     method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + key, 'Content-Type': 'application/json' },
@@ -77,11 +79,12 @@ export async function translateWithDeepL(input: unknown, key: string, request = 
 }
 
 export async function suggestDeepLHeadline(input: unknown, key: string, request = fetch): Promise<Inline[]> {
- const { headline, context } = (input ?? {}) as { headline?: unknown; context?: unknown };
+ const { headline, context, language } = (input ?? {}) as { headline?: unknown; context?: unknown; language?: unknown };
+ const names = SOURCE_LANGUAGES[sourceLanguage(language)];
  if (typeof context !== 'string' || !context.trim() || context.length > 6000 ||
   !Array.isArray(headline) || !headline.some(span => typeof span?.text === 'string' && span.text.trim())) {
-  throw new Error('Legg inn en engelsk tittel og artikkeltekst for å få forslag til tittel.');
+  throw new Error('Legg inn en ' + names.adjective + ' tittel og artikkeltekst for å få forslag til tittel.');
  }
- const [suggestion] = await translateWithDeepL([headline], key, request, context);
+ const [suggestion] = await translateWithDeepL([headline], key, request, { context, language });
  return suggestion;
 }

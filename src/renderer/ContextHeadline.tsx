@@ -1,13 +1,15 @@
 import { errorText } from '../shared/error-text';
 import React, { useRef, useState } from 'react';
 import type { Inline } from '../shared/project';
+import type { SourceLanguage } from '../shared/source-language';
 
-export function ContextHeadline({ headline, context, onAccept }: {
+export function ContextHeadline({ headline, context, language, onAccept }: {
  headline: Inline[];
  context: string;
+ language: SourceLanguage;
  onAccept: (headline: Inline[]) => void;
 }) {
- const input = JSON.stringify([headline, context]);
+ const input = JSON.stringify([headline, context, language]);
  const latestInput = useRef(input);
  latestInput.current = input;
  const [busy, setBusy] = useState(false);
@@ -21,7 +23,7 @@ export function ContextHeadline({ headline, context, onAccept }: {
   setSuggestion(undefined);
   setError('');
   try {
-   const translated = await window.desktop.suggestDeepLHeadline(headline, context);
+   const translated = await window.desktop.suggestDeepLHeadline(headline, context, language);
    if (latestInput.current === input) setSuggestion({ input, headline: translated });
   } catch (error) {
    if (latestInput.current === input) setError(errorText(error));

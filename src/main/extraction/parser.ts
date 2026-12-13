@@ -7,6 +7,7 @@ import { UNTITLED_TITLE, type ContentBlock, type Inline } from '../../shared/pro
 import type { ExtractedArticle } from '../../shared/future-services';
 import { safeURL } from '../../shared/safe-url';
 import { shownPicture } from './picture-choice';
+import { declaredLanguage } from '../../shared/source-language';
 export { safeURL };
 export function parseArticle(html:string,url:string): ExtractedArticle {
  let dom=new JSDOM(html,{url,includeNodeLocations:true});
@@ -15,6 +16,7 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
  if(repairedHTML!==html){dom.window.close();dom=new JSDOM(repairedHTML,{url,includeNodeLocations:true});}
  normalizeExtractionDocument(dom);
  const source=dom.window.document;
+ const language=declaredLanguage(source.documentElement.getAttribute('lang'));
  Array.from(source.querySelectorAll('*')).forEach((el,i)=>el.setAttribute('data-bd-order',String(i)));
  const facts=captureFacts(source);
  for(const fact of facts){const original=source.querySelector('[data-bd-order="'+fact.order+'"]');if(original){const marker=source.createElement('p');marker.setAttribute('data-bd-order',String(fact.order));marker.setAttribute('data-bd-fact',fact.id);marker.textContent='BOKMAL_FACT_'+fact.id;original.replaceWith(marker);}}
@@ -99,7 +101,7 @@ export function parseArticle(html:string,url:string): ExtractedArticle {
   blocks.splice(next<0?blocks.length:next,0,parsed.block);warnings.push(...parsed.warnings);
  }
  contentDom.window.close();
- return {title:article.title||UNTITLED_TITLE,url,blocks,method:'http',warnings};
+ return {title:article.title||UNTITLED_TITLE,url,blocks,method:'http',warnings,...(language?{language}:{})};
  } finally { dom.window.close(); }
 }
 export function incomplete(article:ExtractedArticle) {return article.blocks.filter(b=>b.kind==='paragraph'||b.kind==='introduction').reduce((n,b)=>n+b.original.text.map(s=>s.text).join('').length,0)<300;}

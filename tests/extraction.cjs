@@ -31,3 +31,24 @@ test('metadata confirms visible header lead and related stories are omitted',()=
  const markup=html.replace('</head>','<meta name="description" content="Visible introduction."></head>').replace('</h1>','</h1><p>Visible introduction.</p>').replace('</article>','<div data-testid="shortcode_related_article"><p>Related Stories</p></div></article>');
  const result=parseArticle(markup,url);assert.equal(result.blocks[1].kind,'lead');assert(!JSON.stringify(result).includes('Related Stories'));
 });
+
+test('the language a page declares is read and becomes the accepted article language',()=>{
+ const {EditorSession}=require('../dist-electron/shared/project');
+ const swedish=parseArticle(fs.readFileSync(path.join(__dirname,'fixtures/swedish-factbox.html'),'utf8'),'https://www.epochtimes.se/news');
+ assert.equal(swedish.language,'sv');
+ assert.equal(parseArticle(html.replace('<html>','<html lang="en-US">'),url).language,'en');
+ assert.equal(parseArticle(html.replace('<html>','<html lang="de">'),url).language,undefined);
+ assert.equal(parseArticle(html,url).language,undefined);
+ const session=new EditorSession({id:'old',title:'Old',url:'',updatedAt:'',paragraphs:[]});
+ session.acceptExtraction(swedish,'new',()=>true);
+ assert.equal(session.project.sourceLanguage,'sv');
+});
+
+test('a page that declares no language keeps the language chosen for the open article',()=>{
+ const {EditorSession}=require('../dist-electron/shared/project');
+ const session=new EditorSession({id:'old',title:'Old',url:'',updatedAt:'',paragraphs:[],sourceLanguage:'sv'});
+ session.acceptExtraction(parseArticle(html,url),'new',()=>true);
+ assert.equal(session.project.sourceLanguage,'sv');
+ session.acceptExtraction(parseArticle(html.replace('<html>','<html lang="en">'),url),'newer',()=>true);
+ assert.equal(session.project.sourceLanguage,'en');
+});

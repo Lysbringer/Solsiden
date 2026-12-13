@@ -1,6 +1,8 @@
 import type { ContentBlock, Inline } from './project';
+import type { SourceLanguage } from './source-language';
 export interface Paragraph { id: string; original: string; translation: string }
-export interface Project { schemaVersion?: 2 | 3 | 4; blocks?: ContentBlock[]; id: string; title: string; url: string; paragraphs: Paragraph[]; updatedAt: string }
+/** `sourceLanguage`: the language the article is translated from. Missing in older articles, which are English. */
+export interface Project { schemaVersion?: 2 | 3 | 4; blocks?: ContentBlock[]; id: string; title: string; url: string; paragraphs: Paragraph[]; updatedAt: string; sourceLanguage?: SourceLanguage }
 export type AIServiceId = 'OpenAI' | 'Anthropic' | 'xAI';
 /** limit is null when the account has no usable cap. */
 export interface DeepLUsage { count: number; limit: number | null }
@@ -27,12 +29,12 @@ export interface UpdateState {
 }
 export interface DesktopAPI {
  readonly isDeveloperEdition: boolean;
- suggestDeepLHeadline(headline: Inline[], context: string): Promise<Inline[]>;
- openDeepLPanel(id: string, source: string, bounds: DeepLPanelBounds): Promise<void>;
+ suggestDeepLHeadline(headline: Inline[], context: string, language: SourceLanguage): Promise<Inline[]>;
+ openDeepLPanel(id: string, source: string, bounds: DeepLPanelBounds, language: SourceLanguage): Promise<void>;
  positionDeepLPanel(id: string, bounds: DeepLPanelBounds): void;
  closeDeepLPanel(id: string): Promise<void>;
  readDeepLTranslation(id: string): Promise<string>;
- translateDeepL(rows: import('./project').Inline[][]): Promise<import('./project').Inline[][]>;
+ translateDeepL(rows: import('./project').Inline[][], language: SourceLanguage): Promise<import('./project').Inline[][]>;
  previewImage(url: string): Promise<string>;
  cancelExtraction(requestId: string): Promise<void>;
  extract(url: string, requestId?: string): Promise<import('./future-services').ExtractedArticle>;
@@ -57,7 +59,7 @@ export interface DesktopAPI {
  saveAIService(id: AIServiceId, key: string, model: string): Promise<void>;
  removeAIService(id: AIServiceId): Promise<void>;
  aiModels(id: AIServiceId): Promise<string[]>;
- translateWithAI(id: AIServiceId, rows: string[][]): Promise<string[][]>;
+ translateWithAI(id: AIServiceId, rows: string[][], language: SourceLanguage): Promise<string[][]>;
  openDeepLPage(url: string): Promise<void>;
  sendFeedback(input: import('./feedback').FeedbackSubmission): Promise<import('./feedback').FeedbackResult>;
  /** «Ferdig artikkel»: starts fetching the pictures; progress arrives through onFinishedPicture. */

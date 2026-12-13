@@ -1,10 +1,11 @@
 import { errorText } from '../shared/error-text';
 import React, { useEffect, useRef, useState } from 'react';
+import type { SourceLanguage } from '../shared/source-language';
 
 const LOADING = 'Laster DeepL …';
 
-export function DeepLPanel({ source, onClose, onAccept, formatted }: {
- source: string; onClose: () => void; onAccept: (text: string) => void; formatted: boolean;
+export function DeepLPanel({ source, language, onClose, onAccept, formatted }: {
+ source: string; language: SourceLanguage; onClose: () => void; onAccept: (text: string) => void; formatted: boolean;
 }) {
  const [status, setStatus] = useState(LOADING);
  const [reading, setReading] = useState(false);
@@ -33,7 +34,8 @@ export function DeepLPanel({ source, onClose, onAccept, formatted }: {
   const initial = bounds();
   let last = JSON.stringify(initial);
   setStatus(LOADING);
-  window.desktop.openDeepLPanel(id, source, initial).then(() => {
+  // A new language reopens DeepL with that language as the source.
+  window.desktop.openDeepLPanel(id, source, initial, language).then(() => {
    if (active) setStatus('');
   }).catch(() => {
    if (active) setStatus('Kunne ikke laste DeepL. Sjekk nettforbindelsen, og lukk og åpne DeepL på nytt.');
@@ -67,7 +69,7 @@ export function DeepLPanel({ source, onClose, onAccept, formatted }: {
    window.removeEventListener('resize', schedulePosition);
    void window.desktop.closeDeepLPanel(id).catch(() => {});
   };
- }, [id, source]);
+ }, [id, source, language]);
 
  useEffect(() => {
   const dialog = previewDialog.current;

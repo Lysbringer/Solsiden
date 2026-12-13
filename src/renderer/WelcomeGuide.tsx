@@ -71,7 +71,7 @@ export const welcomeSteps: { title: string; text: string; connectedText?: string
  },
  {
   title: 'Hent artikkelen',
-  text: 'Lim inn nettadressen til den engelske artikkelen og trykk «Last inn artikkel». Sammenlign forhåndsvisningen med den opprinnelige artikkelen og sjekk at alt kom med, som ingress, mellomtitler og bildetekster. Solside er ny og ikke grundig testet ennå, så noen nettsteder og artikkeltyper kan gi feil. Trykk «Godta artikkelen» når alt stemmer.',
+  text: 'Lim inn nettadressen til artikkelen og trykk «Last inn artikkel». Sammenlign forhåndsvisningen med den opprinnelige artikkelen og sjekk at alt kom med, som ingress, mellomtitler og bildetekster. Solside er ny og ikke grundig testet ennå, så noen nettsteder og artikkeltyper kan gi feil. Trykk «Godta artikkelen» når alt stemmer.',
   target: 'section.url'
  },
  {
@@ -96,7 +96,7 @@ export const welcomeSteps: { title: string; text: string; connectedText?: string
  }
 ];
 
-const welcomeText = 'Solside hjelper deg å oversette engelske artikler til norsk bokmål. Denne guiden viser deg hvordan, steg for steg. Du finner den igjen under Innstillinger.';
+const welcomeText = 'Solside hjelper deg å oversette engelske og svenske artikler til norsk bokmål. Denne guiden viser deg hvordan, steg for steg. Du finner den igjen under Innstillinger.';
 
 function readHole(selector: string, viewport: Size): Rect | null {
  const target = document.querySelector(selector);

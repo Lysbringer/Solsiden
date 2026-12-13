@@ -385,3 +385,136 @@ test('clipboard: 150 paragraphs populate both columns and the final editor accep
   await undoButton(page).waitFor({state: 'detached'});
  });
 });
+
+// Source language: a Swedish article in the library, with every translation tool recording the language it was asked for.
+const swedishTexts = ['Rättegång inleds mot 18-åring', 'Den 18-årige Halmstadsbon greps av polis.', 'Han nekar till brott.', 'Rättegången hålls i november.'];
+function swedishProject() {
+ const blocks = ['headline', 'lead', 'paragraph', 'paragraph'].map((kind, i) => ({id: 'sv' + i, kind, original: {text: [{text: swedishTexts[i]}]}, translation: {text: []}}));
+ return {id: 'swedish', title: swedishTexts[0], url: 'https://www.epochtimes.se/news', updatedAt: '2026-12-13', schemaVersion: 4, sourceLanguage: 'sv', blocks,
+  paragraphs: blocks.map(b => ({id: b.id, original: b.original.text[0].text, translation: ''}))};
+}
+async function withLanguagePage(projects, run) {
+ const {createServer} = await import('vite');
+ const server = await createServer({server: {host: '127.0.0.1', port: 0}});
+ await server.listen();
+ let browser;
+ try {
+  browser = await chromium.launch({headless: true});
+  const page = await browser.newPage({viewport: {width: 1366, height: 900}});
+  await page.addInitScript(projects => {
+   window.languageProjects = projects;
+   window.languageSaves = [];
+   window.calls = [];
+   const record = (tool, language) => window.calls.push([tool, language]);
+   window.desktop = {
+    list: async () => structuredClone(window.languageProjects),
+    setDirty: () => {}, onCloseCheck: () => () => {},
+    save: async project => {
+     window.languageSaves.push(structuredClone(project));
+     window.languageProjects = [project, ...window.languageProjects.filter(p => p.id !== project.id)];
+     return structuredClone(project);
+    },
+    deepLUsage: async () => ({ok: true, usage: {count: 0, limit: 500000}}),
+    aiServices: async () => [{id: 'OpenAI', label: 'OpenAI', configured: true, model: 'gpt-5.4', defaultModel: 'gpt-5.4'}],
+    translateDeepL: async (rows, language) => { record('DeepL', language); return rows.map(() => [{text: 'Oversatt med DeepL'}]); },
+    translateWithAI: async (id, rows, language) => { record(id, language); return rows.map(row => row.map(() => 'Oversatt med AI')); },
+    suggestDeepLHeadline: async (headline, context, language) => { record('Tittelforslag', language); return [{text: 'Rettssak mot 18-åring'}]; },
+    openDeepLPanel: async (id, source, bounds, language) => { record('Åpne i DeepL', language); },
+    positionDeepLPanel: () => {}, closeDeepLPanel: async () => {},
+   };
+  }, projects);
+  await hideWelcomeGuide(page);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  await run(page);
+ } finally {
+  await browser?.close();
+  await server.close();
+ }
+}
+// Visible text and labels that call the article text English. The language choices themselves are allowed.
+const englishMentions = page => page.evaluate(() => {
+ const found = [];
+ const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+ let node;
+ while ((node = walker.nextNode())) {
+  const element = node.parentElement;
+  if (element && !element.closest('[hidden], .ProseMirror, option') && /engelsk/i.test(node.textContent)) found.push(node.textContent.trim());
+ }
+ for (const element of document.querySelectorAll('[aria-label], [title], [placeholder], [data-placeholder]'))
+  for (const attribute of ['aria-label', 'title', 'placeholder', 'data-placeholder'])
+   if (/engelsk/i.test(element.getAttribute(attribute) ?? '')) found.push(attribute + '=' + element.getAttribute(attribute));
+ return found;
+});
+
+test('a Swedish article is translated from Swedish by every translation tool', async () => {
+ await withLanguagePage([swedishProject()], async page => {
+  await page.locator('.library .article:not(.library-draft)').filter({hasText: swedishTexts[0]}).click();
+  const language = page.getByRole('combobox', {name: 'Originalspråk'});
+  assert.equal(await language.inputValue(), 'sv');
+  await page.getByRole('textbox', {name: 'Svensk tittel', exact: true}).waitFor();
+  assert.deepEqual(await englishMentions(page), []);
+
+  await page.getByRole('button', {name: 'AI Chat', exact: true}).click();
+  const chat = page.getByRole('dialog', {name: 'AI Chat'});
+  const prompt = await chat.getByLabel('AI Chat-prompt').inputValue();
+  assert.match(prompt, /\bSwedish\b/);
+  assert.doesNotMatch(prompt, /\bEnglish\b/);
+  assert.deepEqual(await englishMentions(page), []);
+  await chat.getByRole('button', {name: 'Avbryt'}).click();
+
+  await page.locator('.aligned-row').filter({hasText: swedishTexts[2]}).getByRole('button', {name: 'Slett avsnitt'}).click();
+  const confirm = page.getByRole('dialog', {name: 'Slette avsnittet?'});
+  await confirm.waitFor();
+  assert.deepEqual(await englishMentions(page), []);
+  await confirm.getByRole('button', {name: 'Avbryt'}).click();
+
+  await page.getByRole('button', {name: 'Foreslå tittel ut fra sammenhengen'}).click();
+  await page.getByRole('region', {name: 'Foreslått tittel på bokmål'}).getByRole('button', {name: 'Avslå'}).click();
+
+  const row = page.locator('.aligned-row').filter({hasText: swedishTexts[2]});
+  await row.getByRole('textbox', {name: 'Svensk avsnitt'}).click();
+  await row.locator('.deepl-row-trigger').click();
+  await page.getByRole('region', {name: 'DeepL-oversetter'}).waitFor();
+  // Changing the language while DeepL is open reopens DeepL in the new language.
+  await language.selectOption('en');
+  await page.waitForFunction(() => window.calls.length === 3);
+  await language.selectOption('sv');
+  await page.waitForFunction(() => window.calls.length === 4);
+  await page.getByRole('button', {name: 'Lukk DeepL'}).click();
+  await page.getByRole('region', {name: 'DeepL-oversetter'}).waitFor({state: 'detached'});
+
+  await page.getByRole('button', {name: 'Oversett med annen AI'}).click();
+  await page.getByRole('menuitem', {name: 'OpenAI'}).click();
+  await page.getByText('Bokmålsutkastet er klart.', {exact: false}).waitFor();
+  await page.getByRole('button', {name: 'Legg til avsnitt'}).click();
+  await page.getByRole('textbox', {name: 'Svensk avsnitt'}).last().fill('Ett nytt stycke.');
+  await page.getByRole('button', {name: 'Oversett med DeepL'}).click();
+  await page.waitForFunction(() => window.calls.length === 6);
+  assert.deepEqual(await page.evaluate(() => window.calls), [
+   ['Tittelforslag', 'sv'], ['Åpne i DeepL', 'sv'], ['Åpne i DeepL', 'en'], ['Åpne i DeepL', 'sv'], ['OpenAI', 'sv'], ['DeepL', 'sv'],
+  ]);
+ });
+});
+
+test('the source language belongs to each article: an unsaved change, relabelled fields, and saved with the article', async () => {
+ await withLanguagePage([], async page => {
+  const language = page.getByRole('combobox', {name: 'Originalspråk'});
+  await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).waitFor();
+  assert.equal(await language.inputValue(), 'en');
+  await language.selectOption('sv');
+  await page.getByText('Ulagrede endringer', {exact: false}).waitFor();
+  const paragraph = page.getByRole('textbox', {name: 'Svensk avsnitt', exact: true});
+  assert.equal(await paragraph.getAttribute('data-placeholder'), 'Skriv svensk tekst…');
+  assert.equal(await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).count(), 0);
+  await page.getByRole('textbox', {name: 'Svensk tittel', exact: true}).fill('En svensk artikel');
+  await page.getByRole('button', {name: 'Lagre', exact: true}).click();
+  await page.getByText('Alle endringer er lagret', {exact: false}).waitFor();
+  assert.equal(await page.evaluate(() => window.languageSaves.at(-1).sourceLanguage), 'sv');
+  await page.getByRole('button', {name: 'Ny artikkel'}).click();
+  await page.getByRole('textbox', {name: 'Engelsk avsnitt', exact: true}).waitFor();
+  assert.equal(await language.inputValue(), 'en');
+  await page.locator('.library .article:not(.library-draft)').filter({hasText: 'En svensk artikel'}).click();
+  await page.getByRole('textbox', {name: 'Svensk avsnitt', exact: true}).waitFor();
+  assert.equal(await language.inputValue(), 'sv');
+ });
+});

@@ -102,3 +102,31 @@ test('misaligned, empty and truncated results are rejected', async () => {
 test('allows an empty formatting span when the block has text', async () => {
  assert.deepEqual(await openai.translate([['The ', 'meeting']], 'k', 'm', async () => completion([['', 'Møtet']])), [['', 'Møtet']]);
 });
+
+test('each AI service is told the article language, and Swedish gets a false-friend warning', async () => {
+ const prompt = async (id, language) => {
+  let sent;
+  await AI_SERVICES[id].translate(source, 'k', 'm', async (_url, o) => {
+   const body = JSON.parse(o.body);
+   sent = id === 'Anthropic' ? body.system : body.messages[0].content;
+   return id === 'Anthropic' ? toolUse(translated) : completion(translated);
+  }, language);
+  return sent;
+ };
+ for (const id of ['OpenAI', 'Anthropic', 'xAI']) {
+  const swedish = await prompt(id, 'sv');
+  assert.match(swedish, /\bSwedish\b/, id);
+  assert.doesNotMatch(swedish, /\bEnglish\b/, id);
+  assert.match(swedish, /false friends/, id);
+  const english = await prompt(id, undefined);
+  assert.match(english, /\bEnglish\b/, id);
+  assert.doesNotMatch(english, /\bSwedish\b|false friends/, id);
+ }
+});
+
+test('an AI service is never called with an unknown article language', async () => {
+ const request = async () => { throw new Error('The service must not be called'); };
+ for (const id of ['OpenAI', 'Anthropic', 'xAI']) {
+  await assert.rejects(AI_SERVICES[id].translate(source, 'k', 'm', request, 'de'), /originalspråk/, id);
+ }
+});

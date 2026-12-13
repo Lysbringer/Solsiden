@@ -356,6 +356,7 @@ main > .url { margin-bottom: 10px; }
 .language-heading + .language-heading { border-left: 1px solid #dfdfd8; }
 .translation-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .translation-tools button { padding: 5px 8px; font-size: 12px; }
+.language-heading select { width: auto; padding: 4px 8px; font-size: 12px; }
 .article-editor { background: linear-gradient(to right, #f6f3eb var(--article-column-width, 50%), white var(--article-column-width, 50%)); background-origin: content-box; background-repeat: repeat-y; background-color: white; }
 [data-theme="dark"] .language-heading:first-child { background: #32312c; }
 [data-theme="dark"] .article-editor { background-image: linear-gradient(to right, #32312c var(--article-column-width, 50%), transparent var(--article-column-width, 50%)); }
