@@ -1,5 +1,4 @@
 const FEEDBACK_RECIPIENT = 'lysbringergullsky@gmail.com';
-const FEEDBACK_SUBJECT = 'Solside feedback';
 const FEEDBACK_MESSAGE_LIMIT = 4000;
 const FEEDBACK_DAILY_LIMIT = 25;
 const FEEDBACK_ADDRESS_DAILY_LIMIT = 5;
@@ -47,14 +46,22 @@ function doPost(event) {
   const addressCount = todayReceipts.filter(receipt => receipt.confirmationAddress === addressHash).length;
   if (addressCount >= FEEDBACK_ADDRESS_DAILY_LIMIT) return feedbackResponse({ ok: false, rateLimited: true });
 
+  // Reserve the number under the script lock before sending. Never reuse a
+  // reference if delivery succeeds but recording the receipt fails.
+  const counterKey = 'feedback-last-number';
+  const number = Number(properties.getProperty(counterKey) ?? '0') + 1;
+  if (!Number.isSafeInteger(number) || number < 1) return feedbackResponse({ ok: false });
+  properties.setProperty(counterKey, String(number));
+  const reference = '[#' + String(number).padStart(4, '0') + ']';
+
   const receipt = { id, confirmationAddress: addressHash, confirmationSent: false };
   const deliveryState = { day: today, receipts: [...todayReceipts, receipt], previousReceipts };
   const feedback = `Navn: ${name.trim()}\nE-post: ${address}\nEmne: ${subject.trim()}\n\n${message.trim()}`;
-  MailApp.sendEmail(FEEDBACK_RECIPIENT, FEEDBACK_SUBJECT, feedback, { replyTo: address });
+  MailApp.sendEmail(FEEDBACK_RECIPIENT, 'Solside Feedback ' + reference + ' ' + subject.trim(), feedback, { replyTo: address });
   properties.setProperty(key, JSON.stringify(deliveryState));
 
   try {
-   MailApp.sendEmail(address, 'Takk for tilbakemeldingen til Solside',
+   MailApp.sendEmail(address, 'Takk for tilbakemeldingen til Solside ' + reference,
     'Vi har mottatt tilbakemeldingen din og tar den med i vurderingen av videre forbedringer i Solside.\n\nTakk for at du tok deg tid til å skrive til oss!');
    receipt.confirmationSent = true;
    properties.setProperty(key, JSON.stringify(deliveryState));

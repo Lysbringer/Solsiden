@@ -1,6 +1,8 @@
 # Enable feedback email
 
-Solside sends the submitter’s name, email address, subject, and message to a Google Apps Script web app. The relay sends the feedback to `lysbringergullsky@gmail.com` as plain text with the subject `Solside feedback`. The submitter’s email address is the reply-to address. The relay also sends a fixed confirmation to the submitter without including their feedback text.
+Solside sends the submitter’s name, email address, subject, and message to a Google Apps Script web app. The relay sends the feedback to `lysbringergullsky@gmail.com` as plain text with a subject such as `Solside Feedback [#0001] Forslag`, where `Forslag` is the subject entered by the submitter. The submitter’s email address is the reply-to address. The relay also sends a fixed confirmation to the submitter without including their feedback text.
+
+The confirmation subject includes the same reference. The script property `feedback-last-number` persists across days and deployments in the same project. The first number is 0001. The relay reserves each number before sending, so a failed delivery can leave a gap.
 
 The relay accepts up to five submissions per email address and 25 submissions overall per UTC day. It attempts a confirmation for each accepted submission. Once either limit is reached, further submissions covered by that limit are rejected before any email is sent. The relay keeps recent submission IDs and address hashes to enforce the limits and avoid duplicate emails on retry.
 
