@@ -38,6 +38,7 @@ test('two-column editor edits, formatting, undo, manual save, reopen and aligned
  assert.equal(await page.locator('#url').count(),0);
  await page.screenshot({path:path.join(os.tmpdir(),'bokmal-editor.png')});
  const row=page.locator('[data-block-id="b2"]');
+ const beforeDelete=await row.locator('[data-side]').evaluateAll(fields=>fields.map(field=>field.innerHTML));
  const remove=row.getByRole('button',{name:'Slett avsnitt'});
  await row.hover();await remove.click();
  const dialog=page.getByRole('dialog',{name:'Slette avsnittet?'});
@@ -45,6 +46,11 @@ test('two-column editor edits, formatting, undo, manual save, reopen and aligned
  assert.equal(await row.count(),1);
  await row.hover();await remove.click();await dialog.getByRole('button',{name:'Slett avsnitt'}).click();
  assert.equal(await row.count(),0);assert.equal(await page.evaluate(()=>window.saveCount),1);
+ await page.getByRole('button',{name:'Angre i artikkelen'}).click();
+ assert.match(await row.innerText(),/Norske forskere/);
+ assert.deepEqual(await row.locator('[data-side]').evaluateAll(fields=>fields.map(field=>field.innerHTML)),beforeDelete);
+ await page.getByRole('button',{name:'Gjør om i artikkelen'}).click();
+ assert.equal(await row.count(),0);
  await page.getByRole('button',{name:'Lagre',exact:true}).click();
  await page.waitForFunction(()=>window.saveCount===2);
  const saved=await page.evaluate(()=>window.savedProjects[0]);
@@ -386,6 +392,17 @@ test('clipboard: 150 paragraphs populate both columns and the final editor accep
   assert.equal(await page.locator('.article-rows [data-side="translation"]').count(), 150);
   await page.keyboard.type('!');
   assert.equal(await sourceRows(page).last().innerText(), 'Paragraph 150!');
+  for (const [button, expected] of [['Angre i artikkelen', 'Paragraph 150'], ['Gjør om i artikkelen', 'Paragraph 150!']]) {
+   await page.locator('.workspace').evaluate(editor => editor.scrollTop = 0);
+   await page.getByRole('button', {name: button}).click();
+   await page.waitForFunction(() => {
+    const editor = document.querySelector('.workspace').getBoundingClientRect();
+    const field = [...document.querySelectorAll('.article-rows [data-side="original"]')].at(-1);
+    const box = field.getBoundingClientRect();
+    return box.top >= editor.top && box.bottom <= editor.bottom && field.closest('.article-cell').getAnimations().length;
+   }, undefined, {timeout: 5000});
+   assert.equal(await sourceRows(page).last().innerText(), expected);
+  }
   await undoButton(page).waitFor({state: 'detached'});
  });
 });

@@ -63,6 +63,8 @@ export const helpTexts: Record<string, HelpText> = {
  'preview-load-image': { title: 'Last inn bilde', body: 'Henter og viser bildet fra artikkelen. Bilder lastes bare når du ber om det.' },
  'preview-link': { title: 'Lenke i artikkelen', body: 'Viser en lenke fra originalartikkelen. Lenken åpnes ikke herfra, men den blir med i artikkelen.' },
  // Lagring, oversettelse og kopiering
+ 'article-undo': { title: 'Angre i artikkelen', body: 'Angrer siste endring i hele artikkelen, også sletting av avsnitt. Bruk Ctrl+Z for å angre i feltet du skriver i.' },
+ 'article-redo': { title: 'Gjør om i artikkelen', body: 'Gjentar endringen du angret med Angre-knappen. En ny endring fjerner muligheten til å gjøre om.' },
  'article-save': { title: 'Lagre', body: 'Lagrer artikkelen i artikkelbiblioteket på denne maskinen. Solside lagrer aldri automatisk.' },
  'article-save-as': { title: 'Lagre som', body: 'Lagrer en egen kopi av artikkelen under et nytt navn. Originalen blir liggende uendret i biblioteket.' },
  'finished-article': { title: 'Ferdig artikkel', body: 'Viser den norske artikkelen slik den blir når du kopierer den eller lagrer den som Word-fil, med bildene fra nettsiden. Artikkelen din blir ikke endret.' },

@@ -46,7 +46,7 @@ test('main screen and dialogs are Norwegian and every control has a help text',a
  // Delete dialog.
  await page.locator('.delete-action').first().click();await page.locator('dialog[open]').waitFor();await check('delete dialog');await page.keyboard.press('Escape');await page.locator('dialog[open]').waitFor({state:'detached'});
  // Save As dialog.
- await page.locator('nav button').nth(1).click();await page.locator('dialog[open]').waitFor();await check('save as dialog');await page.keyboard.press('Escape');await page.locator('dialog[open]').waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Lagre som',exact:true}).click();await page.locator('dialog[open]').waitFor();await check('save as dialog');await page.keyboard.press('Escape');await page.locator('dialog[open]').waitFor({state:'detached'});
  // AI Chat dialog.
  await page.locator('[data-help="ai-chat"]').click();await page.locator('dialog[open]').waitFor();await check('AI Chat dialog');await page.keyboard.press('Escape');await page.locator('dialog[open]').waitFor({state:'detached'});
  // Confirmation after an unsaved edit, and the extraction preview.

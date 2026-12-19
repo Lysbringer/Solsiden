@@ -91,3 +91,23 @@ test('an article saved while it was being edited counts as saved, so emptying it
  assert.equal(session.needsCloseWarning(),true);
  assert.equal(session.open(article(),()=>false),false);
 });
+
+test('article history groups typing, tracks the saved version and stays inside one article', async () => {
+ const session = new EditorSession(article());
+ const original = session.project.title;
+ session.edit({...session.project,title:'A'},true,'title');
+ session.edit({...session.project,title:'AB'},true,'title');
+ await session.save(async p=>({...p,updatedAt:'saved'}));
+ session.restore('undo');
+ assert.equal(session.project.title,original);
+ assert.equal(session.project.updatedAt,'saved');
+ assert.equal(session.dirty,true);
+ session.restore('redo');
+ assert.equal(session.project.title,'AB');
+ assert.equal(session.dirty,false);
+ session.restore('undo');
+ session.edit({...session.project,title:'New'});
+ assert.equal(session.canRedo,false);
+ session.open(article(),()=>true);
+ assert.equal(session.canUndo,false);
+});

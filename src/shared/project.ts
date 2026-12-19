@@ -56,11 +56,51 @@ export function normalizeProject(input: Project): Project {
 export class EditorSession {
  project: Project; dirty = false; revision = 0; generation = 0; saving = false;
  constructor(project: Project) { this.project = project; }
- edit(project: Project, dirty = true) { this.project = project; this.revision++; this.dirty = dirty; }
+ private past: {project: Project; version: number}[] = [];
+ private future: typeof this.past = [];
+ private version = 0;
+ private savedVersion = 0;
+ private group?: string;
+ private lastEdit = 0;
+ get canUndo() { return this.past.length > 0; }
+ get canRedo() { return this.future.length > 0; }
+ edit(project: Project, dirty = true, group?: string) {
+  const now = Date.now();
+  if (!group || group !== this.group || now - this.lastEdit > 500) {
+   this.past.push({project: this.project, version: this.version});
+   if (this.past.length > 100) this.past.shift();
+  }
+  this.group = group;
+  this.lastEdit = now;
+  this.future = [];
+  this.project = project;
+  this.version = ++this.revision;
+  if (!dirty) this.savedVersion = this.version;
+  this.dirty = dirty;
+ }
+ restore(direction: 'undo' | 'redo') {
+  const undo = direction === 'undo';
+  const entry = (undo ? this.past : this.future).pop();
+  if (!entry) return false;
+  (undo ? this.future : this.past).push({project: this.project, version: this.version});
+  this.project = {...entry.project, updatedAt: this.project.updatedAt};
+  this.version = entry.version;
+  this.dirty = this.version !== this.savedVersion;
+  this.group = undefined;
+  this.revision++;
+  return true;
+ }
+ private resetHistory() {
+  this.past = [];
+  this.future = [];
+  this.group = undefined;
+ }
  /** Unsaved changes worth a question before they are thrown away. A blank new article has none. */
  hasUnsavedWork() { return this.dirty && !isBlankDraft(this.project); }
  open(project: Project, discard: () => boolean): boolean {
   if (this.hasUnsavedWork() && !discard()) return false;
+  this.resetHistory();
+  this.version = this.savedVersion = this.revision;
   this.project = project; this.dirty = false; this.generation++; return true;
  }
  needsCloseWarning() { return this.hasUnsavedWork() || this.saving; }
@@ -69,20 +109,25 @@ export class EditorSession {
   const sourceLanguage = article.language ?? this.project.sourceLanguage;
   const next: Project = {id,title:article.title,url:article.url,schemaVersion:4,updatedAt:'',...(sourceLanguage ? {sourceLanguage} : {}),blocks:structuredClone(article.blocks),paragraphs:flattenBlocks(article.blocks).filter(b=>b.kind!=='image').map(b=>({id:b.id,original:b.original.text.map(s=>s.text).join(''),translation:''}))};
   if (!this.open(next,discard)) return false;
-  this.edit(next); return true;
+  this.dirty = true; this.version = ++this.revision; return true;
  }
  async save(write: (p: Project) => Promise<Project>, copyId?: string, title = this.project.title) {
   if (this.saving) throw new Error('Lagring pågår allerede.');
   this.saving = true;
+  this.group = undefined;
+  const version = this.version;
   const revision = this.revision, generation = this.generation;
   const snapshot = structuredClone({...this.project, id:copyId ?? this.project.id, title});
   try {
    const saved = await write(snapshot);
    if (this.generation !== generation) return saved;
+   this.savedVersion = version;
+   if (copyId) this.resetHistory();
    if (this.revision === revision) { this.project = saved; this.dirty = false; }
    else if (copyId) this.project = {...this.project, id:copyId, title, updatedAt:saved.updatedAt};
    // The article is saved now, even if the newest changes are not.
    else this.project = {...this.project, updatedAt:saved.updatedAt};
+   this.dirty = this.version !== version;
    return saved;
   } finally { this.saving = false; }
  }

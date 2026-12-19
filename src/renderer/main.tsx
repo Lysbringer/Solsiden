@@ -64,7 +64,7 @@ function App() {
  const [chatTranslation, setChatTranslation] = useState<{ rows: string[][]; language: SourceLanguage; apply: (rows: string[][]) => void }>();
  const [message, setMessage] = useState('Klar · Artiklene lagres på denne maskinen');
  const [pasteUndo, setPasteUndo] = useState<{
-  previous: Project; dirty: boolean; generation: number; revision: number; count: number; resetIds: string[];
+  articleId: string; generation: number; revision: number; count: number;
  }>();
  const [pasteEditors, setPasteEditors] = useState<{generation: number; keys: Map<string, number>; caret?: PasteCaret}>();
  const [preview, setPreview] = useState<ExtractedArticle>();
@@ -82,11 +82,11 @@ function App() {
  useEffect(() => { refresh(); loadAIServices(); }, []);
  function sync() {
   const {project: current, dirty, generation, revision} = session.current;
-  setPasteUndo(undo => undo?.generation === generation && undo.revision === revision && undo.previous.id === current.id ? undo : undefined);
+  setPasteUndo(undo => undo?.generation === generation && undo.revision === revision && undo.articleId === current.id ? undo : undefined);
   setPasteEditors(editors => editors?.generation === generation ? editors : undefined);
   setProject(current); setDirty(dirty); window.desktop.setDirty(dirty);
  }
- function change(next: Project, dirty = true) { session.current.edit(next, dirty); sync(); }
+ function change(next: Project, group?: string) { session.current.edit(next, true, group); sync(); }
  function open(next: Project) {
   const proceed = () => {
    session.current.open(next, () => true);
@@ -243,7 +243,13 @@ function App() {
  const language=articleLanguage(project);
  // A blank new article has never been saved, but it has nothing to lose either.
  const [saveClass, saveText] = isBlankDraft(project) ? ['badge not-saved', 'Ikke lagret ennå'] : dirty ? ['badge dirty', '● Ulagrede endringer'] : ['badge', '✓ Alle endringer er lagret'];
- function changeBlock(id:string,side:'original'|'translation',text:Inline[]) { change(editBlock(session.current.project,id,side,text)); }
+ function changeBlock(id:string,side:'original'|'translation',text:Inline[]) {
+  const previous = session.current.project;
+  const before = previous.paragraphs.find(p => p.id === id)?.[side] ?? '';
+  const delta = text.map(span => span.text).join('').length - before.length;
+  // Keep large deletions and pastes separate from nearby typing.
+  change(editBlock(previous,id,side,text), Math.abs(delta) === 1 ? id + ':' + side + ':' + delta : undefined);
+  }
  function resetPasteEditors(ids: string[], caret?: PasteCaret) {
   const {generation, revision} = session.current;
   setPasteEditors(editors => {
@@ -253,23 +259,72 @@ function App() {
   });
  }
  function applySplitPaste(id: string, paste: SplitPaste) {
-  const {project: previous, dirty, generation} = session.current;
+  const {project: previous, generation} = session.current;
   const result = splitPaste(previous, id, paste);
   if (!result) return false;
   change(result.project);
-  setPasteUndo({previous, dirty, generation, revision: session.current.revision, count: paste.paragraphs.length, resetIds: result.resetIds});
+  setPasteUndo({articleId: previous.id, generation, revision: session.current.revision, count: paste.paragraphs.length});
   resetPasteEditors(result.resetIds, result.caret);
   return true;
  }
- function undoSplitPaste() {
+ const historyTarget = useRef<{selector: string; edge?: 'top' | 'bottom'} | undefined>(undefined);
+ useEffect(() => {
+  const target = historyTarget.current;
+  historyTarget.current = undefined;
+  if (!target) return;
+  // Wait for the restored text editors to lay out before measuring the row.
+  let highlight: Animation | undefined;
+  const frame = requestAnimationFrame(() => {
+   const element = document.querySelector<HTMLElement>(target.selector);
+   if (!element) return;
+   const viewport = element.closest('.workspace')?.getBoundingClientRect();
+   const rect = element.getBoundingClientRect();
+   if (viewport && (rect.top < viewport.top || rect.bottom > viewport.bottom)) {
+    const block = rect.height <= viewport.height ? 'center' : target.edge === 'bottom' ? 'end' : 'start';
+    element.scrollIntoView({block, inline: 'nearest'});
+   }
+   const inset = target.edge ? '0 ' + (target.edge === 'top' ? '4px' : '-4px') + ' 0 0' : '0 0 0 3px';
+   const mark = {boxShadow: 'inset ' + inset + ' #299c88'};
+   highlight = element.animate([mark, {...mark, offset: 0.65}, {boxShadow: 'none'}], 1800);
+  });
+  return () => { cancelAnimationFrame(frame); highlight?.cancel(); };
+ }, [project]);
+ function restore(direction: 'undo' | 'redo') {
   const current = session.current;
-  if (!pasteUndo || pasteUndo.generation !== current.generation || pasteUndo.revision !== current.revision ||
-   pasteUndo.previous.id !== current.project.id) return;
-  // A manual save after the paste establishes a new saved version of this article.
-  const saved = !current.dirty;
-  const previous = saved ? {...pasteUndo.previous, updatedAt: current.project.updatedAt} : pasteUndo.previous;
-  change(previous, pasteUndo.dirty || saved || current.saving);
-  resetPasteEditors(pasteUndo.resetIds);
+  const previous = current.project;
+  const oldRows = flattenBlocks(blocks);
+  const before = new Map(oldRows.map(block => [block.id, block]));
+  if (!current.restore(direction)) return;
+  // Discard stale local undo stacks only in fields changed by this step.
+  const ids: string[] = [];
+  const restored = flattenBlocks(editorProject(current.project).blocks!);
+  const row = (id: string) => '.article-rows [data-block-id="' + CSS.escape(id) + '"]';
+  for (const block of restored) {
+   const old = before.get(block.id);
+   if (!old) historyTarget.current ??= {selector: row(block.id)};
+   for (const side of ['original', 'translation'] as const) {
+    if (old && JSON.stringify(old[side].text) !== JSON.stringify(block[side].text)) {
+     ids.push(side === 'original' ? block.id : 'translation:' + block.id);
+     historyTarget.current ??= {selector: row(block.id) + ' > .article-cell:has([data-side="' + side + '"])'};
+    }
+   }
+  }
+  if (!historyTarget.current) {
+   // A removed row has no element left. Mark the gap beside its surviving neighbour.
+   const index = oldRows.findIndex((block, i) => restored[i]?.id !== block.id);
+   if (index >= 0 && restored.length) {
+    const neighbour = restored[index] ?? restored[restored.length - 1];
+    historyTarget.current = {selector: row(neighbour.id), edge: restored[index] ? 'top' : 'bottom'};
+   } else if (previous.url !== current.project.url) {
+    setUrlExpanded(true);
+    historyTarget.current = {selector: '#url'};
+   } else if (previous.sourceLanguage !== current.project.sourceLanguage) {
+    historyTarget.current = {selector: '[data-help="source-language"]'};
+   }
+  }
+  resetPasteEditors(ids);
+  sync();
+  setMessage(direction === 'undo' ? 'Endringen er angret.' : 'Endringen er gjort om.');
  }
  function askDeleteParagraph(id: string) {
   setConfirmation({
@@ -333,12 +388,14 @@ function App() {
    </div>
    <span className={saveClass} data-help="save-status">{saveText}</span>
    <nav aria-label="Artikkelhandlinger">
+    <button className="icon-button history-button" data-help="article-undo" aria-label="Angre i artikkelen" title="Angre siste endring i artikkelen" disabled={!session.current.canUndo || saving} onClick={() => restore('undo')}>↶</button>
+    <button className="icon-button history-button" data-help="article-redo" aria-label="Gjør om i artikkelen" title="Gjør om siste angrede endring" disabled={!session.current.canRedo || saving} onClick={() => restore('redo')}>↷</button>
     <button data-help="article-save" disabled={saving} onClick={() => save()}>Lagre</button><button data-help="article-save-as" disabled={saving} onClick={() => {setSaveError('');setSaveAsOpen(true);}}>Lagre som</button>
     <button className="icon-button" data-help="finished-article" aria-label="Ferdig artikkel" title="Ferdig artikkel" disabled={translating||loading||saving} onClick={()=>setFinishedOpen(true)}><Icon name="search" size={18}/><Icon name="download" size={18}/><Icon name="word" size={18}/></button>
    </nav>
    <HelpToggle active={help.active} onToggle={toggleHelp}/>
   </header>
-  {urlExpanded && <section className="url"><label htmlFor="url">ARTIKKELENS NETTADRESSE</label><div><input id="url" data-help="article-url" placeholder="https://example.com/english-article" value={project.url} onChange={e => change({...project, url: e.target.value})}/><button data-help="load-article" disabled={loading} onClick={loadArticle}>Last inn artikkel</button></div><small>Lim inn nettadressen til en åpen artikkel, se gjennom forhåndsvisningen og godta den. Ingenting lagres automatisk.</small></section>}
+  {urlExpanded && <section className="url"><label htmlFor="url">ARTIKKELENS NETTADRESSE</label><div><input id="url" data-help="article-url" placeholder="https://example.com/english-article" value={project.url} onChange={e => change({...project, url: e.target.value}, "url")}/><button data-help="load-article" disabled={loading} onClick={loadArticle}>Last inn artikkel</button></div><small>Lim inn nettadressen til en åpen artikkel, se gjennom forhåndsvisningen og godta den. Ingenting lagres automatisk.</small></section>}
   {translationError&&<div className="extraction-error" role="alert"><strong>Oversettelse</strong><p>{translationError}</p></div>}{deleteError&&!deleteTarget&&<div className="extraction-error" role="alert"><strong>Sletting</strong><p>{deleteError}</p></div>}{saveError&&!saveAsOpen&&<div className="extraction-error" role="alert"><strong>Lagring</strong><p>{saveError}</p></div>}{extractionError&&<div className="extraction-error" role="alert"><strong>Kunne ikke hente artikkelen</strong><p>{extractionError}</p><small>Sjekk nettadressen og nettforbindelsen. Solside omgår ikke tilgangssperrer.</small><button data-help="retry-extraction" disabled={loading} onClick={loadArticle}>Prøv å hente på nytt</button></div>}<div className="columns">
    <div className="language-heading"><h3>Original</h3><select aria-label="Originalspråk" data-help="source-language" value={language} disabled={translating||loading||saving}
     onChange={event=>change({...session.current.project, sourceLanguage: sourceLanguage(event.target.value)})}>
@@ -357,7 +414,7 @@ function App() {
   <footer className="editor-status">
    <span className="editor-message">
     <span aria-live="polite">{pasteUndo ? `Teksten ble delt opp i ${pasteUndo.count} avsnitt.` : message}</span>
-    {pasteUndo && <button type="button" className="paste-undo" data-help="undo-paste-split" onClick={undoSplitPaste}>Angre</button>}
+    {pasteUndo && <button type="button" className="paste-undo" data-help="undo-paste-split" onClick={() => restore('undo')}>Angre</button>}
    </span>
    <DeepLUsageMeter refreshToken={usageToken} onConnect={() => setGuideOpen(true)}/>
    <span>{project.paragraphs.length} avsnitt</span>

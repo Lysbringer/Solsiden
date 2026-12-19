@@ -347,6 +347,7 @@ button.deepl-usage-meter { display: block; width: 100%; text-align: left; paddin
 [data-theme="dark"] .finished-footer { border-color: var(--dark-border); }
 /* Icon-only toolbar button («Ferdig artikkel»: three symbols side by side): as tall as its neighbours. */
 .icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; align-self: stretch; padding-top: 0; padding-bottom: 0; }
+.icon-button.history-button { width: 38px; padding: 0; font-size: 23px; line-height: 1; }
 .icon-button .ui-icon { margin-right: 0; }
 
 .article-header { flex-wrap: wrap; gap: 8px 14px; }

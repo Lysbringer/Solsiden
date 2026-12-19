@@ -91,7 +91,7 @@ export function ArticleEditor({blocks,language,sessionKey,onEdit,onSplitPaste,hi
   return <div className={'aligned-row' + (open ? ' deepl-active-row' : '')} data-block-id={block.id} key={block.id}>
    <BlockEditor key={historyKeys?.get(block.id) ?? 'original'} block={block} side="original" language={language} onEdit={onEdit}
     onSplitPaste={insideFactBox ? undefined : onSplitPaste} caret={caret?.id === block.id ? caret : undefined}/>
-   <BlockEditor key={'translation:'+block.kind} block={block} side="translation" language={language} onEdit={onEdit}>
+   <BlockEditor key={'translation:'+block.kind+':'+(historyKeys?.get('translation:'+block.id) ?? 0)} block={block} side="translation" language={language} onEdit={onEdit}>
     {(block.kind === 'paragraph' || block.kind === 'subheading') && !open &&
      <button type="button" className="paragraph-delete" data-help="delete-paragraph" aria-label="Slett avsnitt" title="Slett avsnitt" onClick={() => onDeleteParagraph(block.id)}><TrashIcon/></button>}
     {block.kind === 'headline' && source.trim() && !isUntitled(source) && headlineContext &&
